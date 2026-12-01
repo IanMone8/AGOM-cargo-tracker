@@ -21,6 +21,7 @@ urlpatterns = [
     path("items/<int:pk>/check/", views.item_check, name="item_check"),
     path("items/<int:pk>/check/clear/", views.item_check_clear, name="item_check_clear"),
     path("items/<int:pk>/check/wrong-qty/", views.item_wrong_qty_form, name="item_wrong_qty"),
+    path("items/<int:pk>/edit/", views.item_edit, name="item_edit"),
     path("items/<int:pk>/delete/", views.item_delete, name="item_delete"),
     path("items/<int:pk>/copy/", views.item_copy, name="item_copy"),
     path("extras/<int:pk>/delete/", views.extra_delete, name="extra_delete"),
@@ -36,6 +37,9 @@ urlpatterns = [
     path("requests/<int:pk>/payments/new/", views.order_payment_add, name="order_payment_add"),
     path("requests/<int:pk>/status/", views.request_status, name="request_status"),
     path("requests/<int:pk>/edit/", views.order_edit, name="order_edit"),
+    path("reports/", views.reports, name="reports"),
+    path("reports/cargo.xlsx", views.report_xlsx, name="report_xlsx"),
+    path("reports/cargo.pdf", views.report_pdf, name="report_pdf"),
     path("import/", views.csv_import, name="csv_import"),
     path("import/template.csv", views.csv_template, name="csv_template"),
 ]

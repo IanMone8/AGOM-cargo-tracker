@@ -1,5 +1,27 @@
 # Changelog
 
+## v1.1.0 — unreleased (branch `v1.1`, in testing)
+
+- **Japan sender edits only while Packed:** "edit" on every item card (the same card as Add item: brand, model, club
+  option, flex, qty, condition, price / different prices, note – inline, Save / Cancel, totals update) and on the golf
+  bag card. Adding, editing, deleting and copying items, the bag, the box details and CSV import work for the Japan
+  sender only while the box is Packed; once Shipped the box is read-only for them ("Locked – shipped. Ask the owner
+  to change."). They can't move a box back from Shipped to Packed. Owner / Admin can always edit, and can set a box
+  back to Packed to unlock it for Japan (the ship date is kept and the box stays Packed until it is shipped again).
+  Every endpoint checks this on the server.
+- **CSV import for the Japan sender** – new boxes or boxes still Packed; the "no golf bag" override stays with the
+  Owner / Admin.
+- **Myanmar checker sees yen prices** on the box page, read-only: each item's price (and different-prices breakdown),
+  the bag price, the cargo fee and Bag + Items + Cargo fee = Total. No yen inputs, no edit / delete.
+- **Item card:** a Condition field (New / Used).
+- **Item buttons in colour:** Copy = green (primary), Edit = default (neutral), Delete = red (danger, keeps its confirm step) on
+  every item card and the golf bag card, the same on phones (WCAG AA contrast).
+- **Monthly cargo report** (sidebar → Reports; Owner / Admin / Japan sender, not the Myanmar checker): pick a month
+  (default this month), boxes by their Box ID month in Japan time, **Download Excel** / **Download PDF**
+  (`AGOM-YYYY-MM-Cargo-Report.xlsx` / `.pdf`, A4 landscape): one row per item grouped by box with a Box total row,
+  grand totals and boxes per cargo. Yen only. New libraries: openpyxl and reportlab (`pip install -r requirements.txt`).
+- **Fix:** editing a saved amount ("25,000") no longer appends what you type to the old digits.
+
 ## v1.0.0 — 18 Oct 2026
 
 The first release of AGOM Cargo Tracker: golf items shipped from Japan to Myanmar, packed by box, checked on arrival,

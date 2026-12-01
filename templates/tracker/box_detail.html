@@ -15,11 +15,11 @@
     </div>
     {% if can_edit_this_box %}<a href="{% url 'box_edit' box.pk %}" class="btn btn-ghost">Edit box</a>{% endif %}
   </div>
-  <dl class="grid grid-cols-2 gap-px bg-line text-sm {% if can_see_money %}sm:grid-cols-4{% else %}sm:grid-cols-3{% endif %}">
+  <dl class="grid grid-cols-2 gap-px bg-line text-sm {% if can_see_yen %}sm:grid-cols-4{% else %}sm:grid-cols-3{% endif %}">
     <div class="bg-card px-5 py-3"><dt class="text-xs text-ink-muted">Shipped from Japan</dt><dd class="font-semibold">{{ box.japan_ship_date|date:"j M Y"|default:"—" }}</dd></div>
     <div class="bg-card px-5 py-3"><dt class="text-xs text-ink-muted">Received in Myanmar</dt><dd class="font-semibold">{{ box.myanmar_received_date|date:"j M Y"|default:"—" }}</dd></div>
-    {% if can_see_money %}<div class="bg-card px-5 py-3"><dt class="text-xs text-ink-muted">Cargo fee</dt><dd class="font-semibold">{{ box.cargo_fee_jpy|yen|default:"—" }}</dd></div>{% endif %}
-    <div class="{% if not can_see_money %}col-span-2{% endif %} bg-card px-5 py-3 sm:col-span-1"><dt class="text-xs text-ink-muted">Note</dt><dd class="whitespace-pre-line font-medium">{{ box.notes|default:"—" }}</dd></div>
+    {% if can_see_yen %}<div class="bg-card px-5 py-3"><dt class="text-xs text-ink-muted">Cargo fee</dt><dd class="font-semibold">{{ box.cargo_fee_jpy|yen|default:"—" }}</dd></div>{% endif %}
+    <div class="{% if not can_see_yen %}col-span-2{% endif %} bg-card px-5 py-3 sm:col-span-1"><dt class="text-xs text-ink-muted">Note</dt><dd class="whitespace-pre-line font-medium">{{ box.notes|default:"—" }}</dd></div>
   </dl>
 </div>
 
@@ -38,7 +38,7 @@
 {% if japan_locked %}
   <div class="card mt-4 flex items-center gap-3 border-l-4 border-l-line-strong p-4 text-sm text-ink-muted">
     <span class="text-ink-muted">{% icon "alert" %}</span>
-    <span><b class="text-ink">Locked.</b> The Myanmar check has started, so this box and its Japan list can no longer be edited. Ask the owner if something needs fixing.</span>
+    <span data-locked-note><b class="text-ink">Locked – shipped. Ask the owner to change.</b> Once a box is shipped its items, golf bag and box details can no longer be edited from Japan.</span>
   </div>
 {% endif %}
 

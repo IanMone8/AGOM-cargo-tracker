@@ -527,21 +527,29 @@ class ItemCardMixin(BrandModelMixin):
 
 
 class JapanItemForm(CustomerFieldMixin, ItemCardMixin, StyledMixin, forms.ModelForm):
-    """A box item card (Add box modal, Add item, Edit item). Other columns (shaft, specification, condition…) stay in
-    the database for old data, CSV import and /admin/, but aren't on the card."""
+    """A box item card (Add box modal, Add item, edit). Other columns (shaft, specification…) stay in the database for
+    old data, CSV import and /admin/, but aren't on the card."""
 
     price_jpy = YenField(label="Amount (JP¥)")
 
     class Meta:
         model = JapanItem
-        fields = ["brand", "model", "customer", "flex", "qty", "price_jpy", "note"]
-        labels = {"customer": "Customer"}
+        fields = ["brand", "model", "customer", "flex", "qty", "condition", "price_jpy", "note"]
+        labels = {"customer": "Customer", "condition": "Condition"}
         widgets = {
             "customer": forms.TextInput(attrs={"list": "customer-names", "placeholder": "Optional – who it's for",
                                                "autocomplete": "off"}),
             "qty": forms.NumberInput(attrs={"min": 1, "inputmode": "numeric"}),
             "note": forms.TextInput(attrs={"placeholder": "Optional"}),
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # New / Used; left out of a post (older forms, CSV-style posts) it keeps what the item has (new by default)
+        self.fields["condition"].required = False
+
+    def clean_condition(self):
+        return self.cleaned_data.get("condition") or self.instance.condition or JapanItem.Condition.NEW
 
 
 ItemFormSet = inlineformset_factory(

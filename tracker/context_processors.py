@@ -12,8 +12,10 @@ def roles(request):
         "can_edit_japan": r.can_edit_japan(user),
         "can_check": r.can_check(user),
         "is_manager": r.is_manager(user),
-        "can_see_money": r.can_see_money(user),
+        "can_see_money": r.can_see_money(user),          # enter / edit yen
+        "can_see_yen": r.can_see_yen(user),              # see yen on the box page (read-only for the Myanmar checker)
         "can_import_csv": r.can_import_csv(user),
+        "can_view_reports": r.can_view_reports(user),
         "can_use_requests": r.can_use_requests(user),
         "can_use_customers": r.can_use_customers(user),
         "can_use_payments": r.can_use_payments(user),

@@ -16,11 +16,12 @@ It uses SQLite in development and Postgres in production (via `DATABASE_URL`).
 | **Add box** (modal) | Cargo company, Box ID, box note, the required **Golf bag** card, then **Items inside the bag**. **Add item** adds another item card; each card has **Copy** and **Delete** |
 | **Box detail** | "OCT26-KB-3 · Titleist Stand Bag" header, the golf bag first, then the items inside it, **Start Myanmar check**, then one-tap **✓ Matched / ✗ Missing / ± Wrong qty**, undo, extra items and a live mismatch summary |
 | **Cargo history** | One card per cargo company (boxes, in transit, checked, issues, average transit days) and its box history, newest first |
-| **CSV import** | (Owner / Admin) Import Japan packing lists (several boxes per file), all-or-nothing validation, template download |
+| **Reports** | (Owner / Admin / Japan sender) Monthly cargo report by Box ID month – preview, **Download Excel** / **Download PDF** |
+| **CSV import** | (Owner / Admin / Japan sender) Import Japan packing lists (several boxes per file), all-or-nothing validation, template download |
 | **Admin** | Every model is registered at `/admin/` |
 
 ### Look and layout
-Green golf theme with a left sidebar (Dashboard, Shipments, Cargo history, Customers, CSV import).
+Green golf theme with a left sidebar (Dashboard, Shipments, Cargo history, Customers, Reports, CSV import).
 On phones the sidebar becomes a slide-in menu and **Add box** is the ＋ in the top bar.
 Theme styles live in `static/css/agom.css`; Tailwind (CDN) handles layout.
 
@@ -87,10 +88,11 @@ You can still pick a status by hand on the *Edit* page. A manual choice override
 | --- | --- | --- |
 | `admin` | Superuser | Everything, including `/admin/`, users and the catalog |
 | `owner` | Group **Owner** (staff) | Everything in the app, plus tracker data in `/admin/` |
-| `japan` | Group **Japan Sender** | Add boxes, edit boxes (Japan side, status Packed / Shipped only), add/delete Japan items – until the Myanmar check starts. No CSV import, no customers |
-| `myanmar` | Group **Myanmar Checker** | Start Myanmar check, set the received date, receive checks, extra items, customers and their orders |
+| `japan` | Group **Japan Sender** | Add boxes, edit boxes (Japan side, status Packed / Shipped only), add / edit / copy / delete Japan items and CSV import – while the box is Packed. Reports (yen only). No customers |
+| `myanmar` | Group **Myanmar Checker** | Start Myanmar check, set the received date, receive checks, extra items, customers and their orders. Sees yen read-only; no Reports |
 
-Everyone can view the dashboard, shipments and cargo history. **CSV import** is for Owner and Admin only.
+Everyone can view the dashboard, shipments and cargo history. **CSV import** is for Owner, Admin and the Japan sender
+(the Japan sender only into new boxes or boxes still Packed; the "no golf bag" override is Owner / Admin only).
 **Box status:** the Japan sender sets only Packed or Shipped (Edit box, Mark as shipped); Arrived and Checked come
 only from the Myanmar side – "Start Myanmar check" → Arrived, the bag and every item checked → Checked, undoing a
 check → Arrived – and are rejected from the Japan role on the server too. Japan still sees them as read-only pills
@@ -186,8 +188,9 @@ keeps just the 12500 – and shows 12,500 once you leave it. The server rejects 
 `¥45,000 + ¥41,500 = ¥86,500`. Unticking goes back to one price (the first piece's). Piece prices are stored on the item
 (`piece_prices`) with the computed `line_total_jpy`, which box totals add up. Copy keeps the amount(s), and the Add box modal has a
 live **Bag + Items + Cargo fee = Total** line above Save. The box page shows the same line; Shipments shows each box's
-total. Amounts, cargo fees and totals are for Owner, Admin and the Japan sender only – the Myanmar checker never sees
-them (pages, HTMX updates and the money script are all left out for them).
+total. Owner, Admin and the Japan sender enter and edit amounts; the Myanmar checker sees them on the box page,
+read-only (each item's price and different-prices breakdown, the bag price, the cargo fee and the Total line) – no yen
+inputs anywhere for them. Shipments and the dashboard show no yen to the Myanmar checker.
 
 **Customer payments (Myanmar Kyat, whole numbers, no exchange rate, no credit):** an order has one or more item
 lines (`OrderLine`, entered on the shared item card above; **+ Add item** in the New order form and in Edit).
@@ -217,9 +220,12 @@ background cut out) is the sidebar's **Customers** menu icon, like the Shipments
 same in the phone menu; the line icon shows instead if the file is missing). Customer names themselves have no icon
 or emoji; the Customers list keeps its coloured initials circles.
 
-**Locking:** once the Myanmar check has started on a box (it has a received date, or any item is checked),
-the Japan sender can no longer edit that box or add or delete its items.
-Owner and Admin can still correct it, and the Myanmar checker can still edit the Myanmar side.
+**Locking (v1.1):** the Japan sender can add, **edit** (the "edit" link on each item card and on the golf bag card
+opens the same card as Add item, inline), delete and copy items, edit the bag and the box details, and import CSV
+only while the box is **Packed**. Once it is Shipped it is read-only for them ("Locked – shipped. Ask the owner to
+change."), and they can't move it back to Packed. Every endpoint checks this on the server. Owner and Admin can always
+edit, and can set a box back to Packed (Edit box → Status) to unlock it for Japan – it then stays Packed, ship date
+kept, until it is marked as shipped again. The Myanmar checker can still edit the Myanmar side.
 
 ## Run locally (development)
 
@@ -331,6 +337,18 @@ Asia/Yangon, Owner / Admin: Asia/Bangkok, or the zone set on the user in `/admin
 e.g. "Japan Sender · JST"). Business rules don't follow the viewer: Box IDs use Japan time, order dates and the
 date checks use the site's `TIME_ZONE` (Asia/Yangon).
 
+**Item buttons (v1.1):** on the box page each item card and the golf bag card end with **Copy** (green, primary),
+**Edit** (default, neutral) and **Delete** (red, with the confirm step) – the same on phones.
+
+**Monthly cargo report (v1.1):** sidebar → **Reports** (Owner, Admin, Japan sender; the Myanmar checker gets 403).
+Pick a month and year (default: this month, Japan time). Boxes are included by their Box ID month in Japan time (`NOV26-…`; older
+IDs like GN-3 by the day they were created, Japan time). **Download Excel** / **Download PDF** give
+`AGOM-YYYY-MM-Cargo-Report.xlsx` / `.pdf` (A4 landscape): title and made date, then one row per item, bag first, grouped
+by box – No. | Box ID | Cargo | Cargo fee | Bag | Item No | Item | Details | Qty | Unit price | Amount | Status – with a
+Box total row (Bag + Items + Cargo fee) after each box, grand totals and boxes per cargo. Yen only: no customers, no Kyat.
+An empty month says "No boxes in this month" (the files still download). Built with openpyxl and reportlab
+(`tracker/reports.py`; pure Python, fine on the PythonAnywhere free plan).
+
 ## Project layout
 
 ```
@@ -340,6 +358,7 @@ tracker/
   views.py       pages + HTMX endpoints
   roles.py       role helpers (Owner / Japan Sender / Myanmar Checker)
   csv_import.py  CSV parser/validator
+  reports.py     monthly cargo report (Excel / PDF)
   admin.py       Django admin registration
   management/commands/  setup_roles, seed_demo, backup_db
   middleware.py         per-user display time zone

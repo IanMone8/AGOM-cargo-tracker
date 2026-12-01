@@ -6,8 +6,8 @@
   {% include "tracker/_field.html" with field=form.file %}
   <label class="flex items-start gap-2 text-sm">{{ form.replace }}
     <span><span class="font-medium">{{ form.replace.label }}</span><br><span class="text-xs text-ink-muted">{{ form.replace.help_text }}</span></span></label>
-  <label class="flex items-start gap-2 rounded-xl bg-warn-bg p-3 text-sm text-warn-ink">{{ form.allow_bag_exception }}
-    <span><span class="font-medium">{{ form.allow_bag_exception.label }}</span><br><span class="text-xs">{{ form.allow_bag_exception.help_text }}</span></span></label>
+  {% if form.allow_bag_exception %}<label class="flex items-start gap-2 rounded-xl bg-warn-bg p-3 text-sm text-warn-ink">{{ form.allow_bag_exception }}
+    <span><span class="font-medium">{{ form.allow_bag_exception.label }}</span><br><span class="text-xs">{{ form.allow_bag_exception.help_text }}</span></span></label>{% endif %}
   <button class="btn btn-primary w-full py-3 sm:w-auto sm:px-8">Import</button>
 </form>
 

@@ -1,0 +1,9 @@
+{% load tracker_tags %}{% comment %} "edit" on an item card: the same item card as Add item (Brand, Model, Club option, flex, qty, condition, price /
+  Different prices, note), pre-filled, in place of the item (HTMX). Save redraws the item and the box totals; Cancel puts it back. {% endcomment %}
+<form id="item-{{ item.pk }}" class="space-y-2" hx-post="{% url 'item_edit' item.pk %}" hx-target="this" hx-swap="outerHTML" data-item-edit>
+  {% include "tracker/partials/item_card.html" with item_form=form %}
+  <div class="flex gap-2">
+    <button class="btn btn-primary flex-1 sm:flex-none sm:px-8">Save</button>
+    <button type="button" class="btn btn-ghost" hx-get="{% url 'item_row' item.pk %}" hx-target="#item-{{ item.pk }}" hx-swap="outerHTML">Cancel</button>
+  </div>
+</form>

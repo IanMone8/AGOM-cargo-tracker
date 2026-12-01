@@ -77,13 +77,26 @@ def is_myanmar_checker(user):
 
 
 def can_see_money(user):
-    """Yen amounts, cargo fees and totals: Owner / Admin and the Japan sender – never the Myanmar checker."""
+    """ENTER / edit yen amounts (item prices, bag price, cargo fee): Owner / Admin and the Japan sender."""
     return is_manager(user) or (_in_group(user, JAPAN) and not _in_group(user, MYANMAR))
 
 
+def can_see_yen(user):
+    """SEE yen amounts on the box page (item prices, bag price, cargo fee, Bag + Items + Cargo fee = Total), read-only:
+    Owner / Admin, the Japan sender and the Myanmar checker."""
+    return can_see_money(user) or can_check(user)
+
+
 def can_import_csv(user):
-    """CSV import of Japan lists – Owner / Admin only."""
-    return is_manager(user)
+    """CSV import of Japan lists: Owner / Admin, and the Japan sender (into new boxes or boxes still Packed –
+    csv_import refuses rows for a box that has shipped)."""
+    return can_edit_japan(user)
+
+
+def can_view_reports(user):
+    """Monthly cargo report (Excel / PDF): Owner / Admin and the Japan sender (yen only – no customers, no Kyat).
+    Not the Myanmar checker."""
+    return can_edit_japan(user)
 
 
 def can_use_requests(user):
@@ -112,13 +125,18 @@ def can_edit_payments(user):
     return is_manager(user)
 
 
-def can_edit_box_items(user, box):
-    """Edit the Japan side of a box (box header, add/delete items, CSV import).
+def is_japan_locked(user, box):
+    """The Japan sender's lock: once a box is no longer Packed (Shipped, Arrived, Checked) it is read-only for them.
+    Owner / Admin are never locked (they can also set the box back to Packed to unlock it)."""
+    return can_edit_japan(user) and not is_manager(user) and box.status != box.Status.PACKED
 
-    The Japan sender loses this once the Myanmar check has started;
-    Owner and Admin can still correct things.
+
+def can_edit_box_items(user, box):
+    """Edit the Japan side of a box: the box header, add / edit / delete / copy items, the golf bag, CSV import.
+
+    The Japan sender only while the box is Packed; Owner and Admin always.
     """
-    return is_manager(user) or (can_edit_japan(user) and not box.myanmar_started)
+    return is_manager(user) or (can_edit_japan(user) and box.status == box.Status.PACKED)
 
 
 def can_edit_box(user, box):
