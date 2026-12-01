@@ -2,7 +2,7 @@
 
 A box belongs to the month of its Box ID (Japan time, e.g. NOV26-GN-1 -> November 2026); older boxes without a monthly
 ID (GN-3) use the month they were created in, Japan time. One row per item, the golf bag first, then a "Box total"
-row (Bag + Items + Cargo fee) per box, and at the end the grand totals and the number of boxes per cargo company.
+row (Bag + Items + Cargo fee) per box, and at the end the totals (Report.total_rows) and the number of boxes per cargo company.
 Yen only: the report has no customer names and no Kyat amounts, so the Japan sender gets the same file.
 
 Both writers are pure Python (openpyxl, reportlab) – they work on PythonAnywhere's free plan.
@@ -18,7 +18,7 @@ from django.utils import timezone
 
 from .models import JAPAN_TZ, MONTHS, MONTH_NAMES, Box
 
-HEADERS = ["No.", "Box ID", "Cargo", "Cargo fee (¥)", "Bag (¥)", "Item No", "Item", "Details", "Qty",
+HEADERS = ["No.", "Box ID", "Cargo", "Cargo fee (¥)", "Item No", "Item", "Details", "Qty",
            "Unit price (¥)", "Amount (¥)", "Status"]
 
 
@@ -61,7 +61,8 @@ class ReportBox:
 
     @property
     def item_count(self):
-        return sum(1 for line in self.lines if not line.is_bag)
+        """Item rows including the golf bag (like "Item total (include bag)")."""
+        return len(self.lines)
 
 
 @dataclass
@@ -87,16 +88,27 @@ class Report:
 
     @property
     def totals(self):
+        """Grand totals. A golf bag is a JapanItem row with is_bag=True, so "items_with_bags" counts item rows (one
+        per Item No, whatever the qty) including the bags; the prices are the line totals (amount × qty, or the sum
+        of the piece prices), with no price / no cargo fee counted as ¥0. total = bags + items + cargo fees."""
         lines = [l for b in self.boxes for l in b.lines]
         return {
+            "total": sum(b.total for b in self.boxes),
             "boxes": len(self.boxes),
-            "items": sum(1 for l in lines if not l.is_bag),
-            "pieces": sum(l.qty for l in lines if not l.is_bag),
-            "bags": sum(b.bag for b in self.boxes),
+            "items_with_bags": len(lines),
+            "bags_yen": sum(b.bag for b in self.boxes),
             "items_yen": sum(b.items_total for b in self.boxes),
             "fees": sum(b.fee for b in self.boxes),
-            "total": sum(b.total for b in self.boxes),
         }
+
+    @property
+    def total_rows(self):
+        """The totals section, in this order, the same in the PDF, the Excel file and on the page:
+        [(label, value, is ¥)]."""
+        t = self.totals
+        return [("Total", t["total"], True), ("Boxes total", t["boxes"], False),
+                ("Item total (include bag)", t["items_with_bags"], False), ("Bags price", t["bags_yen"], True),
+                ("Items price", t["items_yen"], True), ("Cargo fees", t["fees"], True)]
 
 
 def month_boxes(boxes, year, month):
@@ -172,40 +184,37 @@ def to_xlsx(report):
         first = r
         for line in box.lines or [None]:
             if line:
-                ws.cell(row=r, column=6, value=line.no)
-                ws.cell(row=r, column=7, value=line.item)
-                ws.cell(row=r, column=8, value=line.details)
-                ws.cell(row=r, column=9, value=f"{line.qty} {line.unit}")
+                ws.cell(row=r, column=5, value=line.no)
+                ws.cell(row=r, column=6, value=line.item)
+                ws.cell(row=r, column=7, value=line.details)
+                ws.cell(row=r, column=8, value=f"{line.qty} {line.unit}")
                 if line.pieces:                                # different prices: each piece's price
-                    ws.cell(row=r, column=10, value=" + ".join(yen(p) for p in line.pieces))
+                    ws.cell(row=r, column=9, value=" + ".join(yen(p) for p in line.pieces))
                 else:
-                    ws.cell(row=r, column=10, value=line.unit_price).number_format = YEN_FORMAT
-                ws.cell(row=r, column=11, value=line.amount).number_format = YEN_FORMAT
+                    ws.cell(row=r, column=9, value=line.unit_price).number_format = YEN_FORMAT
+                ws.cell(row=r, column=10, value=line.amount).number_format = YEN_FORMAT
             r += 1
         last = r - 1
-        for col, value in ((1, box.no), (2, box.box_id), (3, box.cargo), (4, box.fee), (5, box.bag), (12, box.status)):
+        for col, value in ((1, box.no), (2, box.box_id), (3, box.cargo), (4, box.fee), (11, box.status)):
             cell = ws.cell(row=first, column=col, value=value)
             cell.alignment = Alignment(vertical="top", wrap_text=True)
-            if col in (4, 5):
+            if col == 4:
                 cell.number_format = YEN_FORMAT
             if last > first:
                 ws.merge_cells(start_row=first, start_column=col, end_row=last, end_column=col)
         for col in range(1, len(HEADERS) + 1):
             ws.cell(row=first, column=col).border = top_line
-        ws.cell(row=r, column=7, value="Box total (Bag + Items + Cargo fee)").font = Font(bold=True)
-        ws.cell(row=r, column=8, value=f"{yen(box.bag)} + {yen(box.items_total)} + {yen(box.fee)}")
-        total = ws.cell(row=r, column=11, value=box.total)
+        ws.cell(row=r, column=6, value="Box total (Bag + Items + Cargo fee)").font = Font(bold=True)
+        ws.cell(row=r, column=7, value=f"{yen(box.bag)} + {yen(box.items_total)} + {yen(box.fee)}")
+        total = ws.cell(row=r, column=10, value=box.total)
         total.number_format, total.font = YEN_FORMAT, Font(bold=True)
         for col in range(1, len(HEADERS) + 1):
             ws.cell(row=r, column=col).fill = sage
         r += 1
     r += 1
-    t = report.totals
     ws.cell(row=r, column=1, value="Totals").font = Font(bold=True, size=12)
     r += 1
-    for label, value, money in (("Boxes", t["boxes"], False), ("Items (not counting bags)", t["items"], False),
-                                ("Bags", t["bags"], True), ("Items", t["items_yen"], True),
-                                ("Cargo fees", t["fees"], True), ("Total", t["total"], True)):
+    for label, value, money in report.total_rows:
         ws.cell(row=r, column=2, value=label).font = Font(bold=label == "Total")
         cell = ws.cell(row=r, column=4, value=value)
         if money:
@@ -220,11 +229,11 @@ def to_xlsx(report):
         ws.cell(row=r, column=3, value=f"{count} box{'es' if count != 1 else ''}")
         ws.cell(row=r, column=4, value=total).number_format = YEN_FORMAT
         r += 1
-    for col, width in zip(range(1, 13), (6, 16, 24, 14, 12, 8, 28, 40, 10, 18, 14, 12)):
+    for col, width in zip(range(1, 12), (6, 16, 24, 14, 8, 30, 44, 10, 18, 14, 12)):
         ws.column_dimensions[get_column_letter(col)].width = width
     for row in ws.iter_rows(min_row=header_row + 1, max_row=r):
         for cell in row:
-            if cell.column in (7, 8):
+            if cell.column in (6, 7):
                 cell.alignment = Alignment(vertical="top", wrap_text=True)
     ws.page_setup.orientation = "landscape"
     ws.page_setup.paperSize = ws.PAPERSIZE_A4
@@ -279,7 +288,7 @@ def to_pdf(report):
         story += [title, made]
     story.append(Spacer(1, 5 * mm))
 
-    widths = [x * mm for x in (9, 24, 32, 19, 17, 11, 42, 66, 15, 22, 19, 17)]
+    widths = [x * mm for x in (9, 24, 32, 19, 11, 48, 77, 15, 22, 19, 17)]
     data = [[P(h, head) for h in HEADERS]]
     style = [("BACKGROUND", (0, 0), (-1, 0), mint), ("LINEBELOW", (0, 0), (-1, 0), 0.8, primary),
              ("VALIGN", (0, 0), (-1, -1), "TOP"), ("TOPPADDING", (0, 0), (-1, -1), 2.5),
@@ -290,8 +299,8 @@ def to_pdf(report):
     for box in report.boxes:
         first = len(data)
         for k, ln in enumerate(box.lines or [None]):
-            row = ([P(box.no), P(box.box_id, bold), P(box.cargo), P(yen(box.fee), right), P(yen(box.bag), right)]
-                   if k == 0 else [""] * 5)                    # box columns only on the box's first row
+            row = ([P(box.no), P(box.box_id, bold), P(box.cargo), P(yen(box.fee), right)]
+                   if k == 0 else [""] * 4)                    # box columns only on the box's first row
             if ln:
                 unit = " + ".join(yen(p) for p in ln.pieces) if ln.pieces else yen(ln.unit_price)
                 row += [P(ln.no), P(ln.item), P(ln.details), P(f"{ln.qty} {ln.unit}"), P(unit, right),
@@ -301,7 +310,7 @@ def to_pdf(report):
             row.append(P(box.status) if k == 0 else "")
             data.append(row)
         style.append(("LINEABOVE", (0, first), (-1, first), 0.8, primary))
-        data.append([""] * 6 + [P("Box total (Bag + Items + Cargo fee)", bold),
+        data.append([""] * 5 + [P("Box total (Bag + Items + Cargo fee)", bold),
                                 P(f"{yen(box.bag)} + {yen(box.items_total)} + {yen(box.fee)}"), "", "",
                                 P(yen(box.total), right_bold), ""])
         style += [("BACKGROUND", (0, len(data) - 1), (-1, len(data) - 1), sage)]
@@ -309,12 +318,11 @@ def to_pdf(report):
     table.setStyle(TableStyle(style + [("LINEBELOW", (0, -1), (-1, -1), 0.5, line)]))
     story.append(table)
 
-    t = report.totals
     story.append(Spacer(1, 6 * mm))
-    totals = [[P("Totals", bold), ""],
-              [P("Boxes"), P(t["boxes"], right)], [P("Items (not counting bags)"), P(t["items"], right)],
-              [P("Bags"), P(yen(t["bags"]), right)], [P("Items"), P(yen(t["items_yen"]), right)],
-              [P("Cargo fees"), P(yen(t["fees"]), right)], [P("Total", bold), P(yen(t["total"]), right_bold)]]
+    totals = [[P("Totals", bold), ""]] + [
+        [P(label, bold if label == "Total" else cell), P(yen(value) if money else value,
+                                                         right_bold if label == "Total" else right)]
+        for label, value, money in report.total_rows]
     per_cargo = [[P("Boxes per cargo", bold), "", ""]] + [
         [P(label), P(f"{count} box{'es' if count != 1 else ''}", right), P(yen(total), right)]
         for label, count, total in report.per_cargo]

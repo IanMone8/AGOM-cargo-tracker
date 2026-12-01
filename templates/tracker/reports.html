@@ -31,22 +31,20 @@
   {% if not report.boxes %}
     <p class="mt-4 rounded-xl bg-sage px-4 py-6 text-center text-sm font-semibold text-ink-muted" data-report-empty>No boxes in this month</p>
   {% else %}
-    {% with t=report.totals %}
-    <dl class="money-grid mt-4">
-      <div><dt>Boxes</dt><dd>{{ t.boxes }}</dd></div>
-      <div><dt>Items</dt><dd>{{ t.items }}</dd></div>
-      <div><dt>Cargo fees</dt><dd>{{ t.fees|yen|default:"¥0" }}</dd></div>
-      <div><dt>Total</dt><dd>{{ t.total|yen|default:"¥0" }}</dd></div>
+    {# the same totals, in the same order, as the PDF and Excel files (Report.total_rows) #}
+    <dl class="money-grid report-totals mt-4" data-report-totals>
+      {% for label, value, money in report.total_rows %}
+        <div data-total="{{ forloop.counter }}"><dt>{{ label }}</dt><dd>{% if money %}{{ value|yen|default:"¥0" }}{% else %}{{ value }}{% endif %}</dd></div>
+      {% endfor %}
     </dl>
-    {% endwith %}
     <div class="mt-4 overflow-x-auto">
       <table class="report-table w-full text-sm">
-        <thead><tr><th>No.</th><th>Box ID</th><th>Cargo</th><th class="num">Items</th><th class="num">Bag</th><th class="num">Items (¥)</th><th class="num">Cargo fee</th><th class="num">Box total</th><th>Status</th></tr></thead>
+        <thead><tr><th>No.</th><th>Box ID</th><th>Cargo</th><th class="num">Items (incl. bag)</th><th class="num">Items price</th><th class="num">Cargo fee</th><th class="num">Box total</th><th>Status</th></tr></thead>
         <tbody>
           {% for b in report.boxes %}
             <tr data-report-box>
               <td>{{ b.no }}</td><td class="font-bold whitespace-nowrap"><a class="text-primary-hover hover:underline" href="{% url 'box_detail' b.pk %}">{{ b.box_id }}</a></td><td>{{ b.cargo }}</td>
-              <td class="num">{{ b.item_count }}</td><td class="num">{{ b.bag|yen|default:"—" }}</td><td class="num">{{ b.items_total|yen|default:"—" }}</td>
+              <td class="num">{{ b.item_count }}</td><td class="num">{{ b.items_total|yen|default:"—" }}</td>
               <td class="num">{{ b.fee|yen|default:"—" }}</td><td class="num font-bold">{{ b.total|yen|default:"¥0" }}</td><td>{{ b.status }}</td>
             </tr>
           {% endfor %}

@@ -337,8 +337,8 @@ Asia/Yangon, Owner / Admin: Asia/Bangkok, or the zone set on the user in `/admin
 e.g. "Japan Sender · JST"). Business rules don't follow the viewer: Box IDs use Japan time, order dates and the
 date checks use the site's `TIME_ZONE` (Asia/Yangon).
 
-**Item buttons (v1.1):** on the box page each item card and the golf bag card end with **Edit** (green, primary),
-**Copy** (neutral) and **Delete** (red, with the confirm step) – the same on phones.
+**Item buttons (v1.1):** on the box page each item card and the golf bag card end with **Copy** (green, primary),
+**Edit** (default, neutral) and **Delete** (red, with the confirm step) – the same on phones.
 
 **Monthly cargo report (v1.1):** sidebar → **Reports** (Owner, Admin, Japan sender; the Myanmar checker gets 403).
 Pick a month and year (default: last month). Boxes are included by their Box ID month in Japan time (`NOV26-…`; older

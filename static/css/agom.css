@@ -490,6 +490,7 @@ textarea.field { resize: vertical; }
 .order-owes { box-shadow: inset 4px 0 0 var(--danger-ink), var(--edge-light), var(--lift-1), var(--lift-2); }
 .money-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
 @media (min-width: 640px) { .money-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (min-width: 640px) { .money-grid.report-totals { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .money-grid > div { padding: .7rem .85rem; border-radius: 1rem; background: var(--sage); }
 .money-grid dt { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--text-muted); }
 .money-grid dd { margin-top: .1rem; font-size: 1.15rem; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--text); }

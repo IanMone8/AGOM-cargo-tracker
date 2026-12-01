@@ -3692,13 +3692,13 @@ class JapanEditOnlyWhilePackedTests(BaseTest):
         return self.client.get(reverse(name, args=args), HTTP_HX_REQUEST="true")
 
     def test_item_action_colours(self):
-        """Edit = primary (green), Copy = neutral, Delete = danger (red) with its confirm – items and the bag."""
+        """Copy = primary (green), Edit = default (neutral), Delete = danger (red) with its confirm – items and the bag."""
         import re
         self.client.force_login(self.owner)
         html = self.client.get(reverse("box_detail", args=[self.box.pk])).content.decode()
         btn = lambda attr: re.findall(r'<button class="([^"]+)"[^>]*' + attr, html)
-        self.assertTrue(btn("data-edit") and all("btn-primary" in c for c in btn("data-edit")))
-        self.assertTrue(btn("data-copy") and all("btn-ghost" in c for c in btn("data-copy")))
+        self.assertTrue(btn("data-edit") and all("btn-ghost" in c for c in btn("data-edit")))
+        self.assertTrue(btn("data-copy") and all("btn-primary" in c for c in btn("data-copy")))
         self.assertTrue(btn("data-delete") and all("btn-danger" in c for c in btn("data-delete")))
         self.assertEqual(len(btn("data-edit")), len(btn("data-delete")))              # bag + every item
         self.assertEqual(len(re.findall(r'hx-confirm="Delete this', html)), len(btn("data-delete")))
@@ -3931,8 +3931,12 @@ class MonthlyCargoReportTests(BaseTest):
         self.assertEqual((balls.no, balls.unit_price, balls.amount, balls.details), (3, 3000, 9000, "Used"))
         self.assertEqual((b1.bag, b1.items_total, b1.fee, b1.total), (8000, 95500, 12500, 116000))
         t = self.report().totals
-        self.assertEqual((t["boxes"], t["items"], t["bags"], t["items_yen"], t["fees"], t["total"]),
-                         (4, 3, 8000, 95500, 12500 + 5000 + 600, 116000 + 5000 + 600))
+        self.assertEqual(t, {"total": 8000 + 95500 + 18100, "boxes": 4, "items_with_bags": 4, "bags_yen": 8000,
+                             "items_yen": 95500, "fees": 12500 + 5000 + 600})
+        self.assertEqual(self.report().total_rows, [
+            ("Total", 121600, True), ("Boxes total", 4, False), ("Item total (include bag)", 4, False),
+            ("Bags price", 8000, True), ("Items price", 95500, True), ("Cargo fees", 18100, True)])
+        self.assertEqual([b.item_count for b in self.report().boxes], [3, 1, 0, 0])      # bag counted as an item
         self.assertEqual(self.report().per_cargo, [("Global Network (GN)", 2, 116000), ("KL Cargo (KL)", 2, 5600)])
 
     def test_excel_download(self):
@@ -3944,23 +3948,31 @@ class MonthlyCargoReportTests(BaseTest):
         ws = load_workbook(io.BytesIO(r.content)).active
         self.assertEqual(ws["A1"].value, "AGOM November 2026 Cargo Report")
         self.assertTrue(ws["A2"].value.startswith("Made on "))
-        self.assertEqual([c.value for c in ws[4]], ["No.", "Box ID", "Cargo", "Cargo fee (¥)", "Bag (¥)", "Item No",
-                                                    "Item", "Details", "Qty", "Unit price (¥)", "Amount (¥)", "Status"])
+        self.assertEqual([c.value for c in ws[4]], ["No.", "Box ID", "Cargo", "Cargo fee (¥)", "Item No", "Item",
+                                                    "Details", "Qty", "Unit price (¥)", "Amount (¥)", "Status"])
         self.assertTrue(ws["A4"].font.bold)
         self.assertEqual(ws.freeze_panes, "A5")
         self.assertEqual(ws.page_setup.orientation, "landscape")
-        self.assertEqual([ws.cell(row=5, column=c).value for c in range(1, 6)], [1, "NOV26-GN-1", "Global Network (GN)", 12500, 8000])
+        self.assertEqual([ws.cell(row=5, column=c).value for c in range(1, 6)], [1, "NOV26-GN-1", "Global Network (GN)", 12500, 1])
+        self.assertEqual((ws["I5"].value, ws["J5"].value), (8000, 8000))                  # bag price on the bag line
         self.assertIn("A5:A7", [str(m) for m in ws.merged_cells.ranges])                 # box columns merged over 3 rows
-        self.assertEqual([ws.cell(row=r_, column=6).value for r_ in (5, 6, 7)], [1, 2, 3])
-        self.assertEqual(ws["J6"].value, "¥45,000 + ¥41,500")                             # different prices
-        self.assertEqual((ws["K6"].value, ws["K7"].value), (86500, 9000))                # real numbers
-        self.assertEqual(ws["K7"].number_format, '"¥"#,##0')
-        self.assertEqual((ws["G8"].value, ws["K8"].value), ("Box total (Bag + Items + Cargo fee)", 116000))
-        self.assertEqual(ws["F9"].value, 1)                                               # Item No restarts per box
+        self.assertEqual([ws.cell(row=r_, column=5).value for r_ in (5, 6, 7)], [1, 2, 3])
+        self.assertEqual(ws["I6"].value, "¥45,000 + ¥41,500")                             # different prices
+        self.assertEqual((ws["J6"].value, ws["J7"].value), (86500, 9000))                # real numbers
+        self.assertEqual(ws["J7"].number_format, '"¥"#,##0')
+        self.assertEqual((ws["F8"].value, ws["J8"].value), ("Box total (Bag + Items + Cargo fee)", 116000))
+        self.assertEqual(ws["E9"].value, 1)                                               # Item No restarts per box
+        self.assertEqual(ws.max_column, 11)                                               # no Bag (¥) column
         values = [c.value for row in ws.iter_rows() for c in row if c.value is not None]
-        self.assertIn("Totals", values)
-        self.assertIn(121600, values)                                                     # grand total
+        self.assertNotIn("Bag (¥)", values)
         self.assertIn("2 boxes", values)
+        start = next(c.row for row in ws.iter_rows() for c in row if c.value == "Totals")
+        self.assertEqual([(ws.cell(row=start + k, column=2).value, ws.cell(row=start + k, column=4).value)
+                          for k in range(1, 7)],
+                         [("Total", 121600), ("Boxes total", 4), ("Item total (include bag)", 4),
+                          ("Bags price", 8000), ("Items price", 95500), ("Cargo fees", 18100)])
+        self.assertEqual(ws.cell(row=start + 1, column=4).number_format, '"¥"#,##0')
+        self.assertEqual(ws.cell(row=start + 2, column=4).number_format, "General")       # a count, not yen
 
     def test_pdf_download(self):
         JapanItem.objects.create(box=self.b3, item_name="Golf Balls", qty=1, price_jpy=2500)   # last box has items
@@ -3977,6 +3989,11 @@ class MonthlyCargoReportTests(BaseTest):
         html = self.client.get(reverse("reports"), {"year": 2026, "month": 11}).content.decode()
         self.assertIn("AGOM November 2026 Cargo Report", html)
         self.assertEqual(html.count("data-report-box"), 4)
+        self.assertNotIn("<th class=\"num\">Bag</th>", html)
+        import re
+        tiles = re.findall(r'data-total="\d+"><dt>([^<]+)</dt><dd>([^<]+)</dd>', html)
+        self.assertEqual(tiles, [("Total", "¥121,600"), ("Boxes total", "4"), ("Item total (include bag)", "4"),
+                                 ("Bags price", "¥8,000"), ("Items price", "¥95,500"), ("Cargo fees", "¥18,100")])
         self.assertIn('formaction="/reports/cargo.xlsx"', html)
         self.assertIn('formaction="/reports/cargo.pdf"', html)
         self.assertIn("data-no-guard", html)
