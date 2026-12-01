@@ -443,16 +443,17 @@ class JapanSenderLockTests(BaseTest):
         self.assertNotContains(r, "Edit box")
         self.assertNotContains(r, add_url)
         self.assertNotContains(r, ">delete<")
-        self.assertContains(r, "Locked.")
+        self.assertContains(r, "Locked – shipped. Ask the owner to change.")
         self.assertEqual(self.client.get(reverse("box_edit", args=[self.box.pk])).status_code, 403)
         self.assertEqual(self.client.get(reverse("item_add", args=[self.box.pk])).status_code, 403)
         self.assertEqual(self.client.post(reverse("item_delete", args=[self.item1.pk])).status_code, 403)
         self.assertTrue(JapanItem.objects.filter(pk=self.item1.pk).exists())
 
-    def test_one_checked_item_locks_box(self):
-        ReceiveCheck.objects.create(japan_item=self.item1, result="matched", received_qty=1)
-        self.assertTrue(self.box.myanmar_started)
+    def test_shipping_already_locks_box(self):                     # v1.1: locked from Shipped, not from the check
         self.client.force_login(self.japan)
+        self.assertEqual(self.client.get(reverse("box_edit", args=[self.box.pk])).status_code, 200)
+        self.ship()
+        self.assertFalse(self.box.myanmar_started)
         self.assertEqual(self.client.get(reverse("box_edit", args=[self.box.pk])).status_code, 403)
 
     def test_owner_and_myanmar_can_still_edit_locked_box(self):
@@ -465,26 +466,35 @@ class JapanSenderLockTests(BaseTest):
 
 
 class JapanSenderHiddenPagesTests(BaseTest):
-    def test_japan_cannot_use_csv_or_requests(self):
+    def test_japan_cannot_use_requests(self):
         req = CustomerRequest.objects.create(customer="Ko Aung", item_name="TSR2")
         self.client.force_login(self.japan)
-        for name, args in [("csv_import", []), ("csv_template", []), ("order_edit", [req.pk])]:
-            with self.subTest(name=name):
-                self.assertEqual(self.client.get(reverse(name, args=args)).status_code, 403)
+        self.assertEqual(self.client.get(reverse("order_edit", args=[req.pk])).status_code, 403)
         for name in ("request_status", "order_edit"):
             with self.subTest(name=name):
                 self.assertEqual(self.client.post(reverse(name, args=[req.pk]), {"status": "delivered"}).status_code, 403)
-        f = SimpleUploadedFile("l.csv", brand_columns("box,type,item_name\nGN-3,Bag,Stand bag\n").encode(), content_type="text/csv")
-        self.assertEqual(self.client.post(reverse("csv_import"), {"file": f}).status_code, 403)
         req.refresh_from_db()
         self.assertEqual(req.status, "ordered")
-        self.assertFalse(JapanItem.objects.filter(item_name="Stand bag").exists())
+
+    def test_japan_csv_import_only_for_packed_boxes(self):        # v1.1: CSV import for the Japan sender too
+        self.client.force_login(self.japan)
+        page = self.client.get(reverse("csv_import"))
+        self.assertEqual(page.status_code, 200)
+        self.assertNotContains(page, "allow_bag_exception")             # the "no bag" override is the owner's
+        self.assertNotIn("customer", self.client.get(reverse("csv_template")).content.decode())
+        f = SimpleUploadedFile("l.csv", brand_columns("box,type,item_name\nGN-3,Bag,Stand bag\n").encode(), content_type="text/csv")
+        self.assertContains(self.client.post(reverse("csv_import"), {"file": f}), "Imported 0 item(s) and 1 golf bag(s)")
+        self.ship()
+        f = SimpleUploadedFile("l.csv", brand_columns("box,item_name\nGN-3,Pro V1\n").encode(), content_type="text/csv")
+        r = self.client.post(reverse("csv_import"), {"file": f})
+        self.assertContains(r, "locked once shipped")
+        self.assertFalse(JapanItem.objects.filter(item_name="Pro V1").exists())
 
     def test_japan_sidebar_and_dashboard_hide_links(self):
         CustomerRequest.objects.create(customer="Ko Aung", item_name="TSR2")
         self.client.force_login(self.japan)
         r = self.client.get(reverse("dashboard"))
-        self.assertNotContains(r, reverse("csv_import"))
+        self.assertContains(r, reverse("csv_import"))                  # v1.1: CSV import (Packed boxes only)
         self.assertNotContains(r, "Customer requests")
         self.assertNotContains(r, "Ko Aung")
         self.assertContains(r, "Add box")  # still can add boxes
@@ -1810,7 +1820,7 @@ class YenAmountTests(BaseTest):
         self.htmx(self.japan, reverse("item_copy", args=[self.item1.pk]))
         self.assertEqual(JapanItem.objects.latest("id").price_jpy, 9900)
 
-    def test_hidden_from_myanmar_checker(self):
+    def test_myanmar_checker_sees_yen_read_only(self):            # v1.1 (was: never sees yen)
         self.box.cargo_fee_jpy = 7000
         self.box.save()
         self.item1.price_jpy = 12500
@@ -1819,18 +1829,21 @@ class YenAmountTests(BaseTest):
         self.client.force_login(self.owner)
         self.assertIn("¥12,500", self.client.get(reverse("box_detail", args=[self.box.pk])).content.decode())
         self.client.force_login(self.myanmar)
-        for url in (reverse("box_detail", args=[self.box.pk]), reverse("box_list"), reverse("dashboard"),
-                    reverse("box_edit", args=[self.box.pk])):
+        html = self.client.get(reverse("box_detail", args=[self.box.pk])).content.decode()
+        self.assertIn("¥12,500", html)                                   # item price
+        self.assertIn("Cargo fee", html)
+        self.assertIn("¥7,000", html)
+        self.assertIn("data-box-money", html)                            # Bag + Items + Cargo fee = Total
+        for url in (reverse("box_detail", args=[self.box.pk]), reverse("box_edit", args=[self.box.pk])):
             with self.subTest(url=url):
-                html = self.client.get(url).content.decode()
-                self.assertNotIn("¥", html)
-                self.assertNotIn("cargo_fee_jpy", html)
-                self.assertNotIn("Cargo fee", html)
+                self.assertNotIn("cargo_fee_jpy", self.client.get(url).content.decode())   # no yen input anywhere
+        for url in (reverse("box_list"), reverse("dashboard")):         # lists unchanged: amounts on the box page
+            self.assertNotIn("¥", self.client.get(url).content.decode())
         self.client.post(reverse("box_start_check", args=[self.box.pk]))
         r = self.htmx(self.myanmar, reverse("item_check", args=[self.item1.pk]), {"result": "matched"})  # HTMX parts too
         self.assertEqual(r.status_code, 200)
-        self.assertNotIn("¥", r.content.decode())
-        self.assertNotIn("¥", self.client.get(reverse("item_row", args=[self.item1.pk])).content.decode())
+        self.assertIn("¥12,500", r.content.decode())
+        self.assertIn("¥12,500", self.client.get(reverse("item_row", args=[self.item1.pk])).content.decode())
         # a Myanmar edit of the box can't wipe the fee
         self.client.post(reverse("box_edit", args=[self.box.pk]), {"status": "arrived", "notes": "x",
                                                                    "myanmar_received_date": ""})
@@ -2257,8 +2270,9 @@ class JapanSenderNoCustomerTests(BaseTest):
     def test_customer_pages_and_csv_refuse_japan(self):
         from .csv_import import template_csv
         self.client.force_login(self.japan)
-        for url in (reverse("customer_list"), reverse("customer_by_name") + "?name=Ko+Aung", reverse("csv_template")):
+        for url in (reverse("customer_list"), reverse("customer_by_name") + "?name=Ko+Aung"):
             self.assertEqual(self.client.get(url).status_code, 403, url)
+        self.assertNotIn("customer", self.client.get(reverse("csv_template")).content.decode())
         self.assertNotIn("customer", template_csv(customers=False))
         self.assertNotIn("Ko Aung", template_csv(customers=False))
         self.client.force_login(self.owner)
@@ -2293,11 +2307,12 @@ class PiecePriceTests(BaseTest):
         self.assertEqual(with_money(Box.objects.filter(pk=self.box.pk)).get().money_total, 86500)
         html = self.client.get(reverse("box_detail", args=[self.box.pk])).content.decode()
         self.assertIn("¥45,000 + ¥41,500 = ¥86,500", html)
-        # the Myanmar checker never sees amounts
+        # v1.1: the Myanmar checker sees the breakdown, read-only (no price boxes)
         self.ship()
         self.client.force_login(self.myanmar)
         html = self.client.get(reverse("box_detail", args=[self.box.pk])).content.decode()
-        for gone in ("45,000", "86,500", "piece_price", "Different prices"):
+        self.assertIn("¥45,000 + ¥41,500 = ¥86,500", html)
+        for gone in ("piece_price", "Different prices"):
             self.assertNotIn(gone, html)
 
     def test_single_price_is_default_and_untick_ignores_pieces(self):
@@ -3164,13 +3179,14 @@ class JapanNeverSetsMyanmarStatusTests(BaseTest):
         self.box.status = Box.Status.ARRIVED
         self.box.save()
         r = self.csv("box,kind,item\nOCT26-GN-3,,Extra wedge\n", myanmar_status=False)
-        self.assertIn("the Myanmar check has started", r.errors[0][1])
+        self.assertIn("locked once shipped", r.errors[0][1])
         self.assertEqual(self.box.items.count(), 2)
 
-    def test_csv_page_is_owner_admin_only_and_owner_may_set_any_status(self):
+    def test_csv_japan_rejected_owner_may_set_any_status(self):
         f = SimpleUploadedFile("l.csv", brand_columns("box,kind,item,status\nOCT26-GN-8,bag,Stand Bag,arrived\n").encode(), content_type="text/csv")
         self.client.force_login(self.japan)
-        self.assertEqual(self.client.post(reverse("csv_import"), {"file": f}).status_code, 403)
+        self.assertContains(self.client.post(reverse("csv_import"), {"file": f}), "Arrived and Checked are set by the Myanmar check")
+        self.assertFalse(Box.objects.filter(code="OCT26-GN-8").exists())
         f.seek(0)
         self.client.force_login(self.owner)
         self.assertContains(self.client.post(reverse("csv_import"), {"file": f}), "Imported 0 item(s) and 1 golf bag(s)")
@@ -3648,3 +3664,195 @@ class SubmitGuardTests(BaseTest):
                      "pageshow", "e.persisted", "data-busy-text", "Saving…", "busy-spin", "e.submitter"):
             self.assertIn(hook, js)
         self.assertNotIn("import ", js)                                           # no libraries
+
+
+class JapanEditOnlyWhilePackedTests(BaseTest):
+    """v1.1: the Japan sender adds / edits / deletes / copies items, edits the bag and the box header and imports CSV
+    only while the box is Packed. Owner / Admin always; they can set a box back to Packed to unlock it."""
+
+    def setUp(self):
+        super().setUp()
+        self.bag = self.add_bag()
+        self.item1.brand, self.item1.model, self.item1.item_name, self.item1.price_jpy = "XXIO", "MP1400", "XXIO MP1400", 12000
+        self.item1.save()
+
+    def edit_data(self, item, **extra):
+        p = f"edit{item.pk}-"
+        data = {p + "brand": "XXIO", p + "model": "MP1500", p + "qty": "2", p + "price_jpy": "13,000",
+                p + "condition": "used", p + "flex": "S", p + "note": "with cover"}
+        data.update({p + k: v for k, v in extra.items()})
+        return data
+
+    def post(self, user, name, *args, data=None):
+        self.client.force_login(user)
+        return self.client.post(reverse(name, args=args), data or {}, HTTP_HX_REQUEST="true")
+
+    def get(self, user, name, *args):
+        self.client.force_login(user)
+        return self.client.get(reverse(name, args=args), HTTP_HX_REQUEST="true")
+
+    def test_japan_edits_an_item_on_packed_inline(self):
+        r = self.get(self.japan, "item_edit", self.item1.pk)
+        html = r.content.decode()
+        self.assertIn(f'id="item-{self.item1.pk}"', html)
+        self.assertIn(f'hx-post="{reverse("item_edit", args=[self.item1.pk])}"', html)
+        self.assertIn(f'name="edit{self.item1.pk}-model" value="MP1400"', html)       # pre-filled
+        self.assertIn(f'<option value="XXIO" selected>XXIO</option>', html)
+        for field in ("brand", "club_option", "flex", "qty", "condition", "price_jpy", "different_prices", "note"):
+            self.assertIn(f'name="edit{self.item1.pk}-{field}"', html)               # the same card as Add item
+        self.assertNotIn("customer", html.split("item-card", 1)[1].split("</form>")[0].replace("customer-names", ""))
+        self.assertIn(">Cancel</button>", html)
+        r = self.post(self.japan, "item_edit", self.item1.pk, data=self.edit_data(self.item1))
+        self.item1.refresh_from_db()
+        self.assertEqual((self.item1.item_name, self.item1.qty, self.item1.price_jpy, self.item1.condition,
+                          self.item1.flex, self.item1.note), ("XXIO MP1500", 2, 13000, "used", "S", "with cover"))
+        self.assertContains(r, "XXIO MP1500")
+        self.assertContains(r, 'id="summary" hx-swap-oob="true"')                     # totals update
+        self.assertContains(r, "¥13,000 × 2 = ¥26,000")
+        self.assertEqual(Box.objects.get(pk=self.box.pk).status, Box.Status.PACKED)
+
+    def test_edit_uses_the_add_item_validation(self):
+        r = self.post(self.japan, "item_edit", self.item1.pk, data=self.edit_data(self.item1, brand=""))
+        self.assertContains(r, "Choose the brand (or Other).")
+        r = self.post(self.japan, "item_edit", self.item1.pk,
+                      data=self.edit_data(self.item1, qty="2", different_prices="on", piece_price=["5000"]))
+        self.assertContains(r, "Enter a price for every piece (2).")
+        self.item1.refresh_from_db()
+        self.assertEqual(self.item1.item_name, "XXIO MP1400")
+        r = self.post(self.japan, "item_edit", self.item1.pk,
+                      data=self.edit_data(self.item1, different_prices="on", piece_price=["5000", "6,500"]))
+        self.item1.refresh_from_db()
+        self.assertEqual((self.item1.piece_prices, self.item1.line_total_jpy), ([5000, 6500], 11500))
+
+    def test_japan_on_packed_sees_edit_copy_delete_and_can_delete(self):
+        self.client.force_login(self.japan)
+        html = self.client.get(reverse("box_detail", args=[self.box.pk])).content.decode()
+        self.assertIn(reverse("item_edit", args=[self.item1.pk]), html)
+        self.assertIn(reverse("item_copy", args=[self.item1.pk]), html)
+        self.assertIn(reverse("item_delete", args=[self.item1.pk]), html)
+        self.assertIn('aria-label="Edit golf bag" data-edit', html)                    # the bag card too
+        self.assertNotIn("data-locked-note", html)
+        self.assertEqual(self.post(self.japan, "item_delete", self.item2.pk).status_code, 200)
+        self.assertFalse(JapanItem.objects.filter(pk=self.item2.pk).exists())
+
+    def test_japan_blocked_everywhere_once_shipped(self):
+        self.client.force_login(self.japan)
+        self.client.post(reverse("box_mark_shipped", args=[self.box.pk]))
+        self.box.refresh_from_db()
+        self.assertEqual(self.box.status, Box.Status.SHIPPED)
+        html = self.client.get(reverse("box_detail", args=[self.box.pk])).content.decode()
+        self.assertIn("Locked – shipped. Ask the owner to change.", html)
+        for gone in (reverse("item_edit", args=[self.item1.pk]), reverse("item_copy", args=[self.item1.pk]),
+                     reverse("item_delete", args=[self.item1.pk]), reverse("item_add", args=[self.box.pk]),
+                     reverse("box_bag", args=[self.box.pk]), reverse("box_edit", args=[self.box.pk]), "data-edit"):
+            self.assertNotIn(gone, html)
+        before = list(JapanItem.objects.order_by("id").values_list("id", "item_name", "qty"))
+        checks = [("get", "box_edit", self.box.pk), ("get", "item_add", self.box.pk), ("get", "item_edit", self.item1.pk),
+                  ("get", "box_bag", self.box.pk)]
+        for method, name, pk in checks:
+            with self.subTest(name=name):
+                self.assertEqual(getattr(self.client, method)(reverse(name, args=[pk])).status_code, 403)
+        for name, pk, data in [("item_edit", self.item1.pk, self.edit_data(self.item1)),
+                               ("item_add", self.box.pk, brand_fields({"item_name": "Sneaky", "qty": "1"})),
+                               ("item_copy", self.item1.pk, {}), ("item_delete", self.item1.pk, {}),
+                               ("box_bag", self.box.pk, brand_fields({"bag-item_name": "New bag"})),
+                               ("box_edit", self.box.pk, {"cargo": self.cargo.pk, "box_no": 3, "status": "packed"})]:
+            with self.subTest(name=name):
+                self.assertEqual(self.client.post(reverse(name, args=[pk]), data).status_code, 403)
+        self.assertEqual(list(JapanItem.objects.order_by("id").values_list("id", "item_name", "qty")), before)
+        self.box.refresh_from_db()
+        self.assertEqual(self.box.status, Box.Status.SHIPPED)                          # can't move back to Packed
+        self.client.post(reverse("box_mark_shipped", args=[self.box.pk]))
+        self.assertEqual(Box.objects.get(pk=self.box.pk).status, Box.Status.SHIPPED)
+
+    def test_japan_status_choices_never_go_back(self):
+        self.client.force_login(self.japan)
+        r = self.client.get(reverse("box_edit", args=[self.box.pk]))
+        self.assertEqual([v for v, _ in r.context["form"].fields["status"].choices], ["packed", "shipped"])
+        self.client.post(reverse("box_edit", args=[self.box.pk]), {"cargo": self.cargo.pk, "box_no": 3, "status": "shipped"})
+        self.assertEqual(Box.objects.get(pk=self.box.pk).status, Box.Status.SHIPPED)
+        r = self.client.post(reverse("box_edit", args=[self.box.pk]), {"cargo": self.cargo.pk, "box_no": 3, "status": "packed"})
+        self.assertEqual(r.status_code, 403)
+        self.assertEqual(Box.objects.get(pk=self.box.pk).status, Box.Status.SHIPPED)
+
+    def test_owner_always_edits_and_can_unlock(self):
+        self.client.force_login(self.japan)
+        self.client.post(reverse("box_mark_shipped", args=[self.box.pk]))
+        Box.objects.filter(pk=self.box.pk).update(status=Box.Status.ARRIVED)
+        self.client.force_login(self.owner)
+        html = self.client.get(reverse("box_detail", args=[self.box.pk])).content.decode()
+        self.assertIn(reverse("item_edit", args=[self.item1.pk]), html)
+        self.assertNotIn("data-locked-note", html)
+        r = self.post(self.owner, "item_edit", self.item1.pk, data=self.edit_data(self.item1))
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(JapanItem.objects.get(pk=self.item1.pk).item_name, "XXIO MP1500")
+        self.client.force_login(self.owner)
+        statuses = [v for v, _ in self.client.get(reverse("box_edit", args=[self.box.pk])).context["form"].fields["status"].choices]
+        self.assertIn("packed", statuses)
+        self.box.refresh_from_db()
+        self.client.post(reverse("box_edit", args=[self.box.pk]),
+                         {"cargo": self.cargo.pk, "box_no": 3, "status": "packed",
+                          "japan_ship_date": self.box.japan_ship_date.isoformat(), "notes": ""})
+        self.box.refresh_from_db()
+        self.assertEqual(self.box.status, Box.Status.PACKED)                           # unlocked, ship date kept
+        self.assertIsNotNone(self.box.japan_ship_date)
+        # Japan can edit again – and their changes don't push the box back to Shipped
+        r = self.post(self.japan, "item_edit", self.item1.pk, data=self.edit_data(self.item1, model="MP1600"))
+        self.assertEqual(r.status_code, 200)
+        self.post(self.japan, "item_add", self.box.pk, data=brand_fields({"item_name": "Pro V1", "qty": "1"}))
+        self.post(self.japan, "item_copy", self.item1.pk)
+        self.client.force_login(self.japan)
+        self.client.post(reverse("box_edit", args=[self.box.pk]),
+                         {"cargo": self.cargo.pk, "box_no": 3, "status": "packed",
+                          "japan_ship_date": self.box.japan_ship_date.isoformat(), "notes": "fixed"})
+        self.box.refresh_from_db()
+        self.assertEqual((self.box.status, self.box.notes), (Box.Status.PACKED, "fixed"))
+        self.assertEqual(JapanItem.objects.get(pk=self.item1.pk).item_name, "XXIO MP1600")
+
+    def test_myanmar_sees_prices_read_only_and_gets_403(self):
+        self.bag.price_jpy = 8000
+        self.bag.save()
+        self.item2.piece_prices = [4000, 4500, 5000]
+        self.item2.save()
+        Box.objects.filter(pk=self.box.pk).update(status=Box.Status.SHIPPED, cargo_fee_jpy=2500)
+        self.client.force_login(self.myanmar)
+        html = self.client.get(reverse("box_detail", args=[self.box.pk])).content.decode()
+        self.assertIn("¥12,000", html)                                                  # item price
+        self.assertIn("¥4,000 + ¥4,500 + ¥5,000 = ¥13,500", html)                       # Different prices
+        self.assertIn("¥8,000", html)                                                   # bag price
+        self.assertRegex(html, r"Bag <b>¥8,000</b>.*Items <b>¥25,500</b>.*Cargo fee <b>¥2,500</b>.*¥36,000")
+        for gone in (reverse("item_edit", args=[self.item1.pk]), reverse("item_copy", args=[self.item1.pk]),
+                     reverse("item_delete", args=[self.item1.pk]), reverse("item_add", args=[self.box.pk]),
+                     reverse("box_bag", args=[self.box.pk]), "data-edit", "price_jpy"):
+            self.assertNotIn(gone, html)
+        for method, name, pk in [("get", "item_edit", self.item1.pk), ("post", "item_edit", self.item1.pk),
+                                 ("post", "item_delete", self.item1.pk), ("post", "item_copy", self.item1.pk),
+                                 ("get", "item_add", self.box.pk), ("post", "item_add", self.box.pk),
+                                 ("get", "box_bag", self.box.pk), ("post", "box_bag", self.box.pk)]:
+            with self.subTest(name=name, method=method):
+                self.assertEqual(getattr(self.client, method)(reverse(name, args=[pk])).status_code, 403)
+        self.assertTrue(JapanItem.objects.filter(pk=self.item1.pk).exists())
+        edit = self.client.get(reverse("box_edit", args=[self.box.pk])).content.decode()
+        self.assertNotIn("cargo_fee_jpy", edit)                                         # no yen input for Myanmar
+
+    def test_japan_still_never_sees_customers_or_kyat(self):
+        from .models import Customer
+        Customer.objects.create(name="Ko Aung")
+        make_order("Ko Aung", ("XXIO MP1400", 1, 1400000))
+        self.item1.customer = "Ko Aung"
+        self.item1.save()
+        self.client.force_login(self.japan)
+        for url in (reverse("box_detail", args=[self.box.pk]), reverse("item_edit", args=[self.item1.pk])):
+            html = self.client.get(url, HTTP_HX_REQUEST="true").content.decode()
+            self.assertNotIn("Ko Aung", html)
+            self.assertNotIn(" Ks", html)
+        self.assertEqual(self.client.get(reverse("customer_list")).status_code, 403)
+
+
+class AmountBoxEditingTests(TestCase):
+    def test_amount_box_is_not_rewritten_on_focus(self):
+        # Rewriting "25,000" -> "25000" when the box gets focus dropped the selection, so editing a saved price
+        # ("select all, type 30000") gave 2,500,030,000. Commas now go only once you type (the input handler).
+        js = open("static/js/numbers.js").read()
+        self.assertNotIn("addEventListener('focusin'", js)
+        self.assertIn("addEventListener('input'", js)

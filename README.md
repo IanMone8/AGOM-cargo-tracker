@@ -90,7 +90,8 @@ You can still pick a status by hand on the *Edit* page. A manual choice override
 | `japan` | Group **Japan Sender** | Add boxes, edit boxes (Japan side, status Packed / Shipped only), add/delete Japan items – until the Myanmar check starts. No CSV import, no customers |
 | `myanmar` | Group **Myanmar Checker** | Start Myanmar check, set the received date, receive checks, extra items, customers and their orders |
 
-Everyone can view the dashboard, shipments and cargo history. **CSV import** is for Owner and Admin only.
+Everyone can view the dashboard, shipments and cargo history. **CSV import** is for Owner, Admin and the Japan sender
+(the Japan sender only into new boxes or boxes still Packed; the "no golf bag" override is Owner / Admin only).
 **Box status:** the Japan sender sets only Packed or Shipped (Edit box, Mark as shipped); Arrived and Checked come
 only from the Myanmar side – "Start Myanmar check" → Arrived, the bag and every item checked → Checked, undoing a
 check → Arrived – and are rejected from the Japan role on the server too. Japan still sees them as read-only pills
@@ -186,8 +187,9 @@ keeps just the 12500 – and shows 12,500 once you leave it. The server rejects 
 `¥45,000 + ¥41,500 = ¥86,500`. Unticking goes back to one price (the first piece's). Piece prices are stored on the item
 (`piece_prices`) with the computed `line_total_jpy`, which box totals add up. Copy keeps the amount(s), and the Add box modal has a
 live **Bag + Items + Cargo fee = Total** line above Save. The box page shows the same line; Shipments shows each box's
-total. Amounts, cargo fees and totals are for Owner, Admin and the Japan sender only – the Myanmar checker never sees
-them (pages, HTMX updates and the money script are all left out for them).
+total. Owner, Admin and the Japan sender enter and edit amounts; the Myanmar checker sees them on the box page,
+read-only (each item's price and different-prices breakdown, the bag price, the cargo fee and the Total line) – no yen
+inputs anywhere for them. Shipments and the dashboard show no yen to the Myanmar checker.
 
 **Customer payments (Myanmar Kyat, whole numbers, no exchange rate, no credit):** an order has one or more item
 lines (`OrderLine`, entered on the shared item card above; **+ Add item** in the New order form and in Edit).
@@ -217,9 +219,12 @@ background cut out) is the sidebar's **Customers** menu icon, like the Shipments
 same in the phone menu; the line icon shows instead if the file is missing). Customer names themselves have no icon
 or emoji; the Customers list keeps its coloured initials circles.
 
-**Locking:** once the Myanmar check has started on a box (it has a received date, or any item is checked),
-the Japan sender can no longer edit that box or add or delete its items.
-Owner and Admin can still correct it, and the Myanmar checker can still edit the Myanmar side.
+**Locking (v1.1):** the Japan sender can add, **edit** (the "edit" link on each item card and on the golf bag card
+opens the same card as Add item, inline), delete and copy items, edit the bag and the box details, and import CSV
+only while the box is **Packed**. Once it is Shipped it is read-only for them ("Locked – shipped. Ask the owner to
+change."), and they can't move it back to Packed. Every endpoint checks this on the server. Owner and Admin can always
+edit, and can set a box back to Packed (Edit box → Status) to unlock it for Japan – it then stays Packed, ship date
+kept, until it is marked as shipped again. The Myanmar checker can still edit the Myanmar side.
 
 ## Run locally (development)
 

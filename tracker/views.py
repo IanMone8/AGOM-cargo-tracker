@@ -334,12 +334,15 @@ def box_item_card(request):
 def box_edit(request, pk):
     box = get_object_or_404(visible_boxes(request.user), pk=pk)
     if not roles.can_edit_box(request.user, box):
-        raise PermissionDenied("This box can no longer be edited – the Myanmar check has started.")
+        raise PermissionDenied("Locked – shipped. Ask the owner to change.")
     form = BoxForm(request.POST or None, instance=box, user=request.user)
     if form.is_valid():
         status_changed = "status" in form.changed_data
+        dates_changed = {"japan_ship_date", "myanmar_received_date"} & set(form.changed_data)
         box = form.save()
-        if not status_changed:  # a manual status choice wins over the automatic rules
+        # a manual status choice wins over the automatic rules; a Packed box (e.g. one the owner set back to Packed
+        # to unlock it for Japan) only moves on when a date is entered here or it is marked as shipped
+        if not status_changed and (box.status != Box.Status.PACKED or dates_changed):
             box.refresh_status()
         messages.success(request, f"Box {box.label} saved.")
         return redirect("box_detail", pk=box.pk)
@@ -360,7 +363,7 @@ def box_detail(request, pk):
         "can_edit_this_box": roles.can_edit_box(request.user, box),
         "ships_later": not box.can_be_received_on(site_today()),
         "can_edit_items": roles.can_edit_box_items(request.user, box),
-        "japan_locked": roles.can_edit_japan(request.user) and not roles.can_edit_box_items(request.user, box),
+        "japan_locked": roles.is_japan_locked(request.user, box),
         "items": items,
         "item_brands": sorted({i.brand for i in box.items.exclude(brand="")}, key=str.lower),
         **bag_context(box),
@@ -382,7 +385,7 @@ def box_bag(request, pk):
         bag = form.save(commit=False)
         bag.box = box
         bag.save()
-        box.refresh_status()
+        _refresh_after_items(box)
         return _box_fragments(request, box, "tracker/partials/bag_saved.html", {
             **bag_context(box), "can_edit_items": True,
         })
@@ -517,8 +520,40 @@ def item_row(request, pk):
 
 # --- Japan items (manual add / delete) ------------------------------------------
 def _require_box_items(user, box):
+    """Every Japan-side change (items, bag, box header) goes through here: the Japan sender only while the box is
+    Packed; Owner / Admin always."""
     if not roles.can_edit_box_items(user, box):
-        raise PermissionDenied("This box is locked – the Myanmar check has started.")
+        raise PermissionDenied("Locked – shipped. Ask the owner to change.")
+
+
+def _refresh_after_items(box):
+    """After an item / bag change: move the status on automatically (all checked -> Checked …), but a Packed box
+    stays Packed – e.g. one the owner set back to Packed to unlock it for Japan keeps its ship date and must not
+    jump to Shipped again. Shipping is done by "Mark as shipped" or on the Edit box page."""
+    if box.status != Box.Status.PACKED:
+        box.refresh_status()
+
+
+@login_required
+@roles.require(roles.can_edit_japan)
+def item_edit(request, pk):
+    """ "edit" on an item card: the same item card as Add item, pre-filled, inline (HTMX) with Save / Cancel.
+    Saving redraws the item and the box totals / status."""
+    item = get_object_or_404(visible_items(request.user).select_related("box", "receive_check"), pk=pk)
+    box = item.box
+    _require_box_items(request.user, box)
+    if item.is_bag:                                  # the bag has its own card (Edit bag)
+        return HttpResponse("Edit the golf bag with Edit bag.", status=400)
+    customers = roles.can_use_customers(request.user)
+    form = JapanItemForm(request.POST or None, instance=item, customers=customers, prefix=f"edit{item.pk}")
+    if request.method == "POST" and form.is_valid():
+        item = form.save()
+        _refresh_after_items(box)
+        item = JapanItem.objects.select_related("box", "receive_check").get(pk=item.pk)
+        return _box_fragments(request, box, "tracker/partials/item_row.html", {"item": item})
+    return render(request, "tracker/partials/item_edit.html", {
+        "item": item, "box": box, "form": form, **catalog_context(request.user),
+    })
 
 
 @login_required
@@ -532,7 +567,7 @@ def item_add(request, pk):
         item = form.save(commit=False)
         item.box = box
         item.save()
-        box.refresh_status()
+        _refresh_after_items(box)
         return _box_fragments(request, box, "tracker/partials/item_added.html", {
             "item": item, "form": JapanItemForm(customers=customers), **catalog_context(request.user),
         })
@@ -554,7 +589,7 @@ def item_copy(request, pk):
     item.pk = None
     item._state.adding = True
     item.save()
-    box.refresh_status()
+    _refresh_after_items(box)
     new = JapanItem.objects.select_related("box").get(pk=item.pk)
     return _box_fragments(request, box, "tracker/partials/item_copied.html", {"item": new})
 
@@ -573,7 +608,7 @@ def item_delete(request, pk):
         return _box_fragments(request, box, "tracker/partials/bag_saved.html", {
             **bag_context(box), "can_edit_items": True, "bag_form_closed": True,
         })
-    box.refresh_status()
+    _refresh_after_items(box)
     return _box_fragments(request, box, "tracker/partials/oob_only.html", {})
 
 
@@ -1005,7 +1040,8 @@ def csv_import(request):
     result = None
     if request.method == "POST" and form.is_valid():
         result = import_japan_csv(form.cleaned_data["file"], replace=form.cleaned_data["replace"],
-                                  allow_bag_exception=form.cleaned_data["allow_bag_exception"],
+                                  # the "no bag" override is the owner's / admin's alone
+                                  allow_bag_exception=form.cleaned_data["allow_bag_exception"] and roles.is_manager(request.user),
                                   customers=roles.can_use_customers(request.user),
                                   myanmar_status=roles.can_check(request.user))
         if not result.errors:
@@ -1017,6 +1053,8 @@ def csv_import(request):
             if result.warnings:
                 messages.warning(request, f"{len(result.warnings)} box(es) don't have exactly one golf bag "
                                           "(owner override) – see the list below.")
+    if not roles.is_manager(request.user):
+        form.fields.pop("allow_bag_exception", None)
     return render(request, "tracker/csv_import.html", {"form": form, "result": result})
 
 

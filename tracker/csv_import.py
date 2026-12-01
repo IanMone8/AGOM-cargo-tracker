@@ -262,7 +262,8 @@ def _check_bags(parsed, cargos, replace):
 
 def import_japan_csv(uploaded_file, replace=False, allow_bag_exception=False, customers=True, myanmar_status=True):
     """customers=False (the Japan sender): a customer column is ignored.
-    myanmar_status=False (the Japan sender): a status of arrived / checked is a row error."""
+    myanmar_status=False (the Japan sender): a status of arrived / checked is a row error, and so is a row for a box
+    that already exists and is no longer Packed (the Japan side is locked once a box has shipped)."""
     result = ImportResult()
     raw = uploaded_file.read()
     try:
@@ -409,14 +410,14 @@ def import_japan_csv(uploaded_file, replace=False, allow_bag_exception=False, cu
         result.errors.append((0, "The file has no data rows."))
     if result.errors:
         return result
-    if not myanmar_status:                 # Japan side: a box Myanmar has started is no longer theirs to change
+    if not myanmar_status:                 # Japan side: only new boxes, or boxes still Packed
         seen = set()
         for key, _, row_no in parsed:
             box = None if key in seen else _existing_box(key, cargos)
             seen.add(key)
-            if box and box.myanmar_started:
-                result.errors.append((row_no, f"Box {box.label} is {box.get_status_display()} – the Myanmar check has "
-                                              "started, so its Japan list can no longer change"))
+            if box and (box.status != Box.Status.PACKED or box.myanmar_started):
+                result.errors.append((row_no, f"Box {box.label} is {box.get_status_display()} – locked once shipped, "
+                                              "so its Japan list can no longer change. Ask the owner to change it."))
         if result.errors:
             return result
     bag_problems = _check_bags(parsed, cargos, replace)

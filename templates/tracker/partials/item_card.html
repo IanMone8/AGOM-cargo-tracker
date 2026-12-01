@@ -55,6 +55,7 @@
 
     <div>{% include "tracker/_field.html" with field=item_form.flex %}</div>
     <div>{% include "tracker/_field.html" with field=item_form.qty %}</div>
+    {% if item_form.condition %}<div class="col-span-2 sm:col-span-1">{% include "tracker/_field.html" with field=item_form.condition %}</div>{% endif %}
     {% if show_money %}
       <div class="col-span-2 sm:col-span-1 {% if item_form.shows_pieces %}has-pieces{% endif %}" data-money-line data-price-box>
         {# price is per piece; "Different prices" (qty ≥ 2) gives one box per piece. Kept live by static/js/money.js #}

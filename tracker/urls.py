@@ -21,6 +21,7 @@ urlpatterns = [
     path("items/<int:pk>/check/", views.item_check, name="item_check"),
     path("items/<int:pk>/check/clear/", views.item_check_clear, name="item_check_clear"),
     path("items/<int:pk>/check/wrong-qty/", views.item_wrong_qty_form, name="item_wrong_qty"),
+    path("items/<int:pk>/edit/", views.item_edit, name="item_edit"),
     path("items/<int:pk>/delete/", views.item_delete, name="item_delete"),
     path("items/<int:pk>/copy/", views.item_copy, name="item_copy"),
     path("extras/<int:pk>/delete/", views.extra_delete, name="extra_delete"),

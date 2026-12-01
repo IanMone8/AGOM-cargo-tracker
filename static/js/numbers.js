@@ -49,8 +49,5 @@ document.addEventListener('focusout', e => {
   if (!e.target.matches('[data-digits]') || !e.target.value.trim()) return;
   const n = parseInt(e.target.value.replace(/[^0-9]/g, ''), 10) || 0; if (String(n) === e.target.value.replace(/[^0-9]/g, '')) e.target.value = n.toLocaleString('en-US');
 });
-document.addEventListener('focusin', e => {
-  if (!e.target.matches('[data-digits]')) return;
-  const plain = e.target.value.replace(/[^0-9]/g, '');
-  if (plain !== e.target.value) e.target.value = plain;
-});
+// Going back into the box keeps "12,500" as it is (no rewrite on focus, so a selection or caret stays put and
+// "select all, then type" replaces the amount); the first key typed turns it into plain digits (input handler above).

@@ -151,6 +151,15 @@ def ago(value):
 
 
 @register.simple_tag(takes_context=True)
+def box_editable(context, box):
+    """Can the signed-in user change this box's Japan side (items, bag, header)? The Japan sender only while the box
+    is Packed; Owner / Admin always (roles.can_edit_box_items – the views check the same rule)."""
+    from .. import roles
+    request = context.get("request")
+    return bool(request and roles.can_edit_box_items(request.user, box))
+
+
+@register.simple_tag(takes_context=True)
 def item_money_visible(context, form):
     """Does this item card show its price? Box items (JP¥): Owner / Admin / Japan sender; order lines (Ks): people who
     may see payments (never the Japan sender)."""
