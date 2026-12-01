@@ -23,10 +23,9 @@ HEADERS = ["No.", "Box ID", "Cargo", "Cargo fee (¥)", "Item No", "Item", "Detai
 
 
 def default_month(today=None):
-    """Last month (Japan time): (year, month)."""
+    """This month (Japan time, like the Box IDs): (year, month)."""
     today = today or timezone.now().astimezone(JAPAN_TZ).date()
-    first = today.replace(day=1) - datetime.timedelta(days=1)
-    return first.year, first.month
+    return today.year, today.month
 
 
 def yen(n):

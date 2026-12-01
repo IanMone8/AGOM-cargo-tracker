@@ -341,7 +341,7 @@ date checks use the site's `TIME_ZONE` (Asia/Yangon).
 **Edit** (default, neutral) and **Delete** (red, with the confirm step) – the same on phones.
 
 **Monthly cargo report (v1.1):** sidebar → **Reports** (Owner, Admin, Japan sender; the Myanmar checker gets 403).
-Pick a month and year (default: last month). Boxes are included by their Box ID month in Japan time (`NOV26-…`; older
+Pick a month and year (default: this month, Japan time). Boxes are included by their Box ID month in Japan time (`NOV26-…`; older
 IDs like GN-3 by the day they were created, Japan time). **Download Excel** / **Download PDF** give
 `AGOM-YYYY-MM-Cargo-Report.xlsx` / `.pdf` (A4 landscape): title and made date, then one row per item, bag first, grouped
 by box – No. | Box ID | Cargo | Cargo fee | Bag | Item No | Item | Details | Qty | Unit price | Amount | Status – with a

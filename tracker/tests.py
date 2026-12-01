@@ -4006,11 +4006,15 @@ class MonthlyCargoReportTests(BaseTest):
         p = self.client.get(reverse("report_pdf"), {"year": 2025, "month": 3})
         self.assertEqual((p.status_code, p["Content-Disposition"]), (200, 'attachment; filename="AGOM-2025-03-Cargo-Report.pdf"'))
 
-    def test_default_is_last_month_and_bad_input(self):
+    def test_default_is_this_month_and_bad_input(self):
         from .reports import default_month
-        self.assertEqual(default_month(datetime.date(2026, 1, 15)), (2025, 12))
-        self.assertEqual(default_month(datetime.date(2026, 12, 1)), (2026, 11))
+        self.assertEqual(default_month(datetime.date(2026, 1, 15)), (2026, 1))
+        self.assertEqual(default_month(datetime.date(2026, 12, 1)), (2026, 12))
         self.client.force_login(self.owner)
+        y, m = default_month()
+        html = self.client.get(reverse("reports")).content.decode()             # no ?month= → this month
+        self.assertIn(f'<option value="{m}" selected>', html)
+        self.assertIn(f'<option value="{y}" selected>', html)
         r = self.client.get(reverse("report_xlsx"), {"year": "x", "month": "13"})
         y, m = default_month()
         self.assertIn(f'filename="AGOM-{y}-{m:02d}-Cargo-Report.xlsx"', r["Content-Disposition"])

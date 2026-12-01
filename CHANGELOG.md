@@ -17,7 +17,7 @@
 - **Item buttons in colour:** Copy = green (primary), Edit = default (neutral), Delete = red (danger, keeps its confirm step) on
   every item card and the golf bag card, the same on phones (WCAG AA contrast).
 - **Monthly cargo report** (sidebar → Reports; Owner / Admin / Japan sender, not the Myanmar checker): pick a month
-  (default last month), boxes by their Box ID month in Japan time, **Download Excel** / **Download PDF**
+  (default this month), boxes by their Box ID month in Japan time, **Download Excel** / **Download PDF**
   (`AGOM-YYYY-MM-Cargo-Report.xlsx` / `.pdf`, A4 landscape): one row per item grouped by box with a Box total row,
   grand totals and boxes per cargo. Yen only. New libraries: openpyxl and reportlab (`pip install -r requirements.txt`).
 - **Fix:** editing a saved amount ("25,000") no longer appends what you type to the old digits.

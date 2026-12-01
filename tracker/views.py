@@ -1034,7 +1034,7 @@ def cargo_history(request):
 
 # --- Monthly cargo report ----------------------------------------------------------
 def _report_month(request):
-    """(year, month) from ?year=&month= – last month (Japan time) when missing or not valid."""
+    """(year, month) from ?year=&month= – this month (Japan time) when missing or not valid."""
     from .reports import default_month
     year, month = default_month()
     try:
@@ -1054,7 +1054,7 @@ def reports(request):
     from .reports import build_report
     year, month = _report_month(request)
     report = build_report(visible_boxes(request.user), year, month)
-    this_year = site_today().year
+    this_year = max(site_today().year, year)          # Japan reaches 1 January first
     return render(request, "tracker/reports.html", {
         "report": report, "year": year, "month": month, "months": list(enumerate(MONTH_NAMES, start=1)),
         "years": list(range(this_year, 2024, -1)) if this_year >= 2025 else [this_year],
