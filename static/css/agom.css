@@ -110,6 +110,14 @@ textarea.field { resize: vertical; }
 .btn-ghost { background: var(--card); color: var(--text); border: 1px solid var(--line-strong);
   box-shadow: inset 0 1px 0 #fff, 0 3px 0 var(--line-strong), 0 8px 14px -10px rgba(31, 58, 43, .25); }
 .btn-ghost:active { box-shadow: inset 0 1px 0 #fff, 0 0 0 var(--line-strong); }
+/* Delete: solid danger red with white text (5.38:1); the confirm step stays on the button (hx-confirm). */
+.btn-danger { background: var(--danger); color: #fff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2), 0 3px 0 var(--danger-ink), 0 8px 14px -10px rgba(120, 30, 20, .45); }
+.btn-danger:hover { background: var(--danger-ink); filter: none; }
+.btn-danger:active { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2), 0 0 0 var(--danger-ink); }
+/* Small card actions (item / golf bag cards: Edit, Copy, Delete) – still 32px tall for a thumb. */
+.btn-xs { min-height: 2rem; padding: .3rem .75rem; border-radius: .65rem; font-size: .78rem; gap: .3rem; }
+.btn-xs:active { transform: translateY(2px); }
 .btn-info { background: var(--info); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2), 0 3px 0 var(--info-ink); }
 .btn-info:hover { background: var(--info-ink); filter: none; }
 .btn-info-soft { background: var(--info-bg); color: var(--info-ink); box-shadow: inset 0 1px 0 #fff, 0 3px 0 color-mix(in srgb, var(--info) 22%, var(--info-bg)); }
@@ -576,3 +584,9 @@ textarea.field { resize: vertical; }
 
 /* Sidebar links scroll on short screens: a little room so link shadows and the active pill aren't clipped */
 .sidebar-nav { margin-inline: -.25rem; padding: 0 .25rem .25rem; scrollbar-width: thin; }
+
+/* Reports page: the month's boxes */
+.report-table th { padding: .45rem .5rem; text-align: left; font-size: .7rem; font-weight: 800; text-transform: uppercase;
+  letter-spacing: .04em; color: var(--text-muted); border-bottom: 1px solid var(--line-strong); white-space: nowrap; }
+.report-table td { padding: .5rem; border-bottom: 1px solid var(--card-border); vertical-align: top; }
+.report-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }

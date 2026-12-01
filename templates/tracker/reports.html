@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% load tracker_tags %}
+{% block title %}Reports · AGOM Cargo Tracker{% endblock %}
+{% block content %}
+{% comment %} Monthly cargo report (Owner / Admin / Japan sender): the boxes of one Box ID month (Japan time), downloadable as
+  Excel or PDF (tracker/reports.py). Yen only – no customers, no Kyat. {% endcomment %}
+{% include "tracker/_page_header.html" with eyebrow="Reports" title="Monthly cargo report" subtitle="Boxes by their Box ID month (Japan time) – download as Excel or PDF" %}
+
+{# downloads don't load a new page, so the one-tap guard (submit-guard.js) must not hold these buttons #}
+<form method="get" action="{% url 'reports' %}" class="card flex flex-wrap items-end gap-3 p-4 sm:p-5" data-no-guard data-report-form>
+  <label class="block min-w-0 flex-1 basis-36 text-[0.8rem] font-semibold text-ink-muted">Month
+    <select name="month" class="field mt-1" onchange="this.form.requestSubmit()">
+      {% for n, name in months %}<option value="{{ n }}" {% if n == month %}selected{% endif %}>{{ name }}</option>{% endfor %}
+    </select>
+  </label>
+  <label class="block min-w-0 flex-1 basis-28 text-[0.8rem] font-semibold text-ink-muted">Year
+    <select name="year" class="field mt-1" onchange="this.form.requestSubmit()">
+      {% for y in years %}<option value="{{ y }}" {% if y == year %}selected{% endif %}>{{ y }}</option>{% endfor %}
+    </select>
+  </label>
+  <div class="flex w-full flex-wrap gap-2 sm:w-auto">
+    <button class="btn btn-primary flex-1 whitespace-nowrap px-3 sm:flex-none" formaction="{% url 'report_xlsx' %}" data-download="xlsx">{% icon "download" "w-4 h-4" %} Download Excel</button>
+    <button class="btn btn-ghost flex-1 whitespace-nowrap px-3 sm:flex-none" formaction="{% url 'report_pdf' %}" data-download="pdf">{% icon "download" "w-4 h-4" %} Download PDF</button>
+  </div>
+  <noscript><button class="btn btn-ghost">Show</button></noscript>
+</form>
+
+<section class="card mt-4 p-4 sm:p-5" aria-labelledby="report-title" data-report-preview>
+  <h2 id="report-title" class="text-lg font-extrabold">{{ report.title }}</h2>
+  <p class="text-xs text-ink-muted">{{ report.made_line }} · files: {{ report.filename_stem }}.xlsx / .pdf</p>
+  {% if not report.boxes %}
+    <p class="mt-4 rounded-xl bg-sage px-4 py-6 text-center text-sm font-semibold text-ink-muted" data-report-empty>No boxes in this month</p>
+  {% else %}
+    {% with t=report.totals %}
+    <dl class="money-grid mt-4">
+      <div><dt>Boxes</dt><dd>{{ t.boxes }}</dd></div>
+      <div><dt>Items</dt><dd>{{ t.items }}</dd></div>
+      <div><dt>Cargo fees</dt><dd>{{ t.fees|yen|default:"¥0" }}</dd></div>
+      <div><dt>Total</dt><dd>{{ t.total|yen|default:"¥0" }}</dd></div>
+    </dl>
+    {% endwith %}
+    <div class="mt-4 overflow-x-auto">
+      <table class="report-table w-full text-sm">
+        <thead><tr><th>No.</th><th>Box ID</th><th>Cargo</th><th class="num">Items</th><th class="num">Bag</th><th class="num">Items (¥)</th><th class="num">Cargo fee</th><th class="num">Box total</th><th>Status</th></tr></thead>
+        <tbody>
+          {% for b in report.boxes %}
+            <tr data-report-box>
+              <td>{{ b.no }}</td><td class="font-bold whitespace-nowrap"><a class="text-primary-hover hover:underline" href="{% url 'box_detail' b.pk %}">{{ b.box_id }}</a></td><td>{{ b.cargo }}</td>
+              <td class="num">{{ b.item_count }}</td><td class="num">{{ b.bag|yen|default:"—" }}</td><td class="num">{{ b.items_total|yen|default:"—" }}</td>
+              <td class="num">{{ b.fee|yen|default:"—" }}</td><td class="num font-bold">{{ b.total|yen|default:"¥0" }}</td><td>{{ b.status }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <h3 class="mt-4 text-sm font-bold">Boxes per cargo</h3>
+    <ul class="mt-1 space-y-0.5 text-sm" data-report-cargo>
+      {% for label, count, total in report.per_cargo %}<li>{{ label }}: <b>{{ count }} box{{ count|pluralize:"es" }}</b> · {{ total|yen|default:"¥0" }}</li>{% endfor %}
+    </ul>
+  {% endif %}
+</section>
+{% endblock %}

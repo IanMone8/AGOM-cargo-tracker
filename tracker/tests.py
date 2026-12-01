@@ -435,14 +435,14 @@ class JapanSenderLockTests(BaseTest):
         r = self.client.get(detail)
         self.assertContains(r, "Edit box")
         self.assertContains(r, add_url)
-        self.assertContains(r, ">delete<")
+        self.assertContains(r, ">Delete<")
         self.start_check()
 
         self.client.force_login(self.japan)
         r = self.client.get(detail)
         self.assertNotContains(r, "Edit box")
         self.assertNotContains(r, add_url)
-        self.assertNotContains(r, ">delete<")
+        self.assertNotContains(r, ">Delete<")
         self.assertContains(r, "Locked – shipped. Ask the owner to change.")
         self.assertEqual(self.client.get(reverse("box_edit", args=[self.box.pk])).status_code, 403)
         self.assertEqual(self.client.get(reverse("item_add", args=[self.box.pk])).status_code, 403)
@@ -3691,6 +3691,21 @@ class JapanEditOnlyWhilePackedTests(BaseTest):
         self.client.force_login(user)
         return self.client.get(reverse(name, args=args), HTTP_HX_REQUEST="true")
 
+    def test_item_action_colours(self):
+        """Edit = primary (green), Copy = neutral, Delete = danger (red) with its confirm – items and the bag."""
+        import re
+        self.client.force_login(self.owner)
+        html = self.client.get(reverse("box_detail", args=[self.box.pk])).content.decode()
+        btn = lambda attr: re.findall(r'<button class="([^"]+)"[^>]*' + attr, html)
+        self.assertTrue(btn("data-edit") and all("btn-primary" in c for c in btn("data-edit")))
+        self.assertTrue(btn("data-copy") and all("btn-ghost" in c for c in btn("data-copy")))
+        self.assertTrue(btn("data-delete") and all("btn-danger" in c for c in btn("data-delete")))
+        self.assertEqual(len(btn("data-edit")), len(btn("data-delete")))              # bag + every item
+        self.assertEqual(len(re.findall(r'hx-confirm="Delete this', html)), len(btn("data-delete")))
+        from django.conf import settings
+        css = open(settings.BASE_DIR / "static/css/agom.css").read()
+        self.assertIn(".btn-danger", css)
+
     def test_japan_edits_an_item_on_packed_inline(self):
         r = self.get(self.japan, "item_edit", self.item1.pk)
         html = r.content.decode()
@@ -3836,8 +3851,6 @@ class JapanEditOnlyWhilePackedTests(BaseTest):
         self.assertNotIn("cargo_fee_jpy", edit)                                         # no yen input for Myanmar
 
     def test_japan_still_never_sees_customers_or_kyat(self):
-        from .models import Customer
-        Customer.objects.create(name="Ko Aung")
         make_order("Ko Aung", ("XXIO MP1400", 1, 1400000))
         self.item1.customer = "Ko Aung"
         self.item1.save()
@@ -3856,3 +3869,157 @@ class AmountBoxEditingTests(TestCase):
         js = open("static/js/numbers.js").read()
         self.assertNotIn("addEventListener('focusin'", js)
         self.assertIn("addEventListener('input'", js)
+
+
+class MonthlyCargoReportTests(BaseTest):
+    """Reports: the boxes of one Box ID month (Japan time) as Excel and PDF; Owner / Admin / Japan sender only."""
+
+    def setUp(self):
+        super().setUp()
+        self.gn = self.cargo
+        self.gn.name = "Global Network"
+        self.gn.save()
+        kl = Cargo.objects.create(code="KL", name="KL Cargo")
+
+        def box(code, cargo, fee=None, status="shipped"):
+            b = Box(cargo=cargo, cargo_fee_jpy=fee, status=status)
+            b.set_code(code)
+            b.save()
+            return b
+        self.b1 = box("NOV26-GN-1", self.gn, fee=12500)
+        JapanItem.objects.create(box=self.b1, is_bag=True, type="Golf bag", item_name="PING Hoofer", brand="PING",
+                                 model="Hoofer", color="Navy", qty=1, price_jpy=8000)
+        JapanItem.objects.create(box=self.b1, item_name="XXIO MP1400", brand="XXIO", model="MP1400", type="Driver",
+                                 loft="10.5", flex="S", qty=2, price_jpy=45000, piece_prices=[45000, 41500],
+                                 note="with cover", customer="Ko Aung")
+        JapanItem.objects.create(box=self.b1, item_name="Titleist Pro V1", qty=3, price_jpy=3000, condition="used")
+        self.b2 = box("NOV26-GN-2", self.gn)                                             # no prices
+        JapanItem.objects.create(box=self.b2, item_name="Golf Balls", qty=1)
+        self.b3 = box("NOV26-KL-1", kl, fee=5000, status="packed")
+        box("DEC26-GN-1", self.gn, fee=999)                                               # other month
+        box("OCT26-GN-1", self.gn, fee=888)
+        legacy = Box.objects.create(cargo=kl, box_no=9, cargo_fee_jpy=700)               # old "KL-9", made in November
+        Box.objects.filter(pk=legacy.pk).update(created_at=datetime.datetime(2026, 11, 30, 16, 0, tzinfo=datetime.timezone.utc))
+        self.legacy = legacy                                                              # = 1 Dec 01:00 in Japan!
+        old = Box.objects.create(cargo=kl, box_no=8, cargo_fee_jpy=600)
+        Box.objects.filter(pk=old.pk).update(created_at=datetime.datetime(2026, 11, 10, 3, 0, tzinfo=datetime.timezone.utc))
+        self.old = old
+        make_order("Ko Aung", ("XXIO MP1400", 1, 1400000))
+
+    def report(self, user=None, year=2026, month=11):
+        from .reports import build_report
+        from .views import visible_boxes
+        return build_report(visible_boxes(user or self.owner), year, month)
+
+    def test_boxes_by_box_id_month_in_japan_time(self):
+        r = self.report()
+        self.assertEqual([b.box_id for b in r.boxes], ["NOV26-GN-1", "NOV26-GN-2", "KL-8", "NOV26-KL-1"])
+        self.assertEqual([b.no for b in r.boxes], [1, 2, 3, 4])
+        self.assertEqual(r.title, "AGOM November 2026 Cargo Report")
+        self.assertEqual(r.filename_stem, "AGOM-2026-11-Cargo-Report")
+        self.assertIn("KL-9", [b.box_id for b in self.report(month=12).boxes])          # 1 Dec in Japan time
+        self.assertEqual(r.boxes[0].cargo, "Global Network (GN)")
+
+    def test_lines_and_totals(self):
+        b1 = self.report().boxes[0]
+        bag, driver, balls = b1.lines
+        self.assertEqual((bag.no, bag.item, bag.is_bag, bag.amount), (1, "PING Hoofer", True, 8000))
+        self.assertIn("Golf bag", bag.details)
+        self.assertEqual((driver.no, driver.qty, driver.pieces, driver.unit_price, driver.amount),
+                         (2, 2, [45000, 41500], None, 86500))
+        self.assertEqual(driver.details, "Driver 10.5° · Flex S · New · with cover")
+        self.assertEqual((balls.no, balls.unit_price, balls.amount, balls.details), (3, 3000, 9000, "Used"))
+        self.assertEqual((b1.bag, b1.items_total, b1.fee, b1.total), (8000, 95500, 12500, 116000))
+        t = self.report().totals
+        self.assertEqual((t["boxes"], t["items"], t["bags"], t["items_yen"], t["fees"], t["total"]),
+                         (4, 3, 8000, 95500, 12500 + 5000 + 600, 116000 + 5000 + 600))
+        self.assertEqual(self.report().per_cargo, [("Global Network (GN)", 2, 116000), ("KL Cargo (KL)", 2, 5600)])
+
+    def test_excel_download(self):
+        from openpyxl import load_workbook
+        self.client.force_login(self.owner)
+        r = self.client.get(reverse("report_xlsx"), {"year": 2026, "month": 11})
+        self.assertEqual(r["Content-Type"], "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        self.assertEqual(r["Content-Disposition"], 'attachment; filename="AGOM-2026-11-Cargo-Report.xlsx"')
+        ws = load_workbook(io.BytesIO(r.content)).active
+        self.assertEqual(ws["A1"].value, "AGOM November 2026 Cargo Report")
+        self.assertTrue(ws["A2"].value.startswith("Made on "))
+        self.assertEqual([c.value for c in ws[4]], ["No.", "Box ID", "Cargo", "Cargo fee (¥)", "Bag (¥)", "Item No",
+                                                    "Item", "Details", "Qty", "Unit price (¥)", "Amount (¥)", "Status"])
+        self.assertTrue(ws["A4"].font.bold)
+        self.assertEqual(ws.freeze_panes, "A5")
+        self.assertEqual(ws.page_setup.orientation, "landscape")
+        self.assertEqual([ws.cell(row=5, column=c).value for c in range(1, 6)], [1, "NOV26-GN-1", "Global Network (GN)", 12500, 8000])
+        self.assertIn("A5:A7", [str(m) for m in ws.merged_cells.ranges])                 # box columns merged over 3 rows
+        self.assertEqual([ws.cell(row=r_, column=6).value for r_ in (5, 6, 7)], [1, 2, 3])
+        self.assertEqual(ws["J6"].value, "¥45,000 + ¥41,500")                             # different prices
+        self.assertEqual((ws["K6"].value, ws["K7"].value), (86500, 9000))                # real numbers
+        self.assertEqual(ws["K7"].number_format, '"¥"#,##0')
+        self.assertEqual((ws["G8"].value, ws["K8"].value), ("Box total (Bag + Items + Cargo fee)", 116000))
+        self.assertEqual(ws["F9"].value, 1)                                               # Item No restarts per box
+        values = [c.value for row in ws.iter_rows() for c in row if c.value is not None]
+        self.assertIn("Totals", values)
+        self.assertIn(121600, values)                                                     # grand total
+        self.assertIn("2 boxes", values)
+
+    def test_pdf_download(self):
+        JapanItem.objects.create(box=self.b3, item_name="Golf Balls", qty=1, price_jpy=2500)   # last box has items
+        self.client.force_login(self.owner)
+        r = self.client.get(reverse("report_pdf"), {"year": 2026, "month": 11})
+        self.assertEqual(r["Content-Type"], "application/pdf")
+        self.assertEqual(r["Content-Disposition"], 'attachment; filename="AGOM-2026-11-Cargo-Report.pdf"')
+        self.assertTrue(r.content.startswith(b"%PDF"))
+        self.assertIn(b"AGOM November 2026 Cargo Report", r.content)                    # document title
+        self.assertGreater(len(r.content), 2000)
+
+    def test_page_and_empty_month(self):
+        self.client.force_login(self.owner)
+        html = self.client.get(reverse("reports"), {"year": 2026, "month": 11}).content.decode()
+        self.assertIn("AGOM November 2026 Cargo Report", html)
+        self.assertEqual(html.count("data-report-box"), 4)
+        self.assertIn('formaction="/reports/cargo.xlsx"', html)
+        self.assertIn('formaction="/reports/cargo.pdf"', html)
+        self.assertIn("data-no-guard", html)
+        empty = self.client.get(reverse("reports"), {"year": 2025, "month": 3})
+        self.assertContains(empty, "No boxes in this month")
+        from openpyxl import load_workbook
+        x = self.client.get(reverse("report_xlsx"), {"year": 2025, "month": 3})
+        ws = load_workbook(io.BytesIO(x.content)).active
+        self.assertEqual((ws["A1"].value, ws["A5"].value), ("AGOM March 2025 Cargo Report", "No boxes in this month"))
+        p = self.client.get(reverse("report_pdf"), {"year": 2025, "month": 3})
+        self.assertEqual((p.status_code, p["Content-Disposition"]), (200, 'attachment; filename="AGOM-2025-03-Cargo-Report.pdf"'))
+
+    def test_default_is_last_month_and_bad_input(self):
+        from .reports import default_month
+        self.assertEqual(default_month(datetime.date(2026, 1, 15)), (2025, 12))
+        self.assertEqual(default_month(datetime.date(2026, 12, 1)), (2026, 11))
+        self.client.force_login(self.owner)
+        r = self.client.get(reverse("report_xlsx"), {"year": "x", "month": "13"})
+        y, m = default_month()
+        self.assertIn(f'filename="AGOM-{y}-{m:02d}-Cargo-Report.xlsx"', r["Content-Disposition"])
+
+    def test_japan_sender_gets_no_kyat_or_customers(self):
+        from openpyxl import load_workbook
+        self.client.force_login(self.japan)
+        page = self.client.get(reverse("reports"), {"year": 2026, "month": 11}).content.decode()
+        self.assertIn("NOV26-KL-1", page)                                                 # sees their Packed box too
+        x = self.client.get(reverse("report_xlsx"), {"year": 2026, "month": 11})
+        cells = " ".join(str(c.value) for row in load_workbook(io.BytesIO(x.content)).active.iter_rows() for c in row
+                         if c.value is not None)
+        p = self.client.get(reverse("report_pdf"), {"year": 2026, "month": 11})
+        for text in (page, cells):
+            self.assertNotIn("Ko Aung", text)
+            self.assertNotIn(" Ks", text)
+            self.assertNotIn("1,400,000", text)
+        self.assertEqual(p.status_code, 200)
+        dash = self.client.get(reverse("dashboard")).content.decode()
+        self.assertIn('href="/reports/"', dash)
+
+    def test_myanmar_checker_gets_403(self):
+        self.client.force_login(self.myanmar)
+        for name in ("reports", "report_xlsx", "report_pdf"):
+            with self.subTest(name=name):
+                self.assertEqual(self.client.get(reverse(name), {"year": 2026, "month": 11}).status_code, 403)
+        self.assertNotIn('href="/reports/"', self.client.get(reverse("dashboard")).content.decode())
+        self.client.logout()
+        self.assertEqual(self.client.get(reverse("report_pdf")).status_code, 302)          # login required

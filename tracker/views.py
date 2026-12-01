@@ -1032,6 +1032,60 @@ def cargo_history(request):
     return render(request, "tracker/cargo_history.html", ctx)
 
 
+# --- Monthly cargo report ----------------------------------------------------------
+def _report_month(request):
+    """(year, month) from ?year=&month= – last month (Japan time) when missing or not valid."""
+    from .reports import default_month
+    year, month = default_month()
+    try:
+        y, m = int(request.GET.get("year", year)), int(request.GET.get("month", month))
+        if 2020 <= y <= 2100 and 1 <= m <= 12:
+            year, month = y, m
+    except ValueError:
+        pass
+    return year, month
+
+
+@login_required
+@roles.require(roles.can_view_reports)
+def reports(request):
+    """Pick a month + year; the boxes of that Box ID month, and Download Excel / PDF."""
+    from .models import MONTH_NAMES
+    from .reports import build_report
+    year, month = _report_month(request)
+    report = build_report(visible_boxes(request.user), year, month)
+    this_year = site_today().year
+    return render(request, "tracker/reports.html", {
+        "report": report, "year": year, "month": month, "months": list(enumerate(MONTH_NAMES, start=1)),
+        "years": list(range(this_year, 2024, -1)) if this_year >= 2025 else [this_year],
+    })
+
+
+def _report_download(request, kind):
+    from .reports import build_report, to_pdf, to_xlsx
+    year, month = _report_month(request)
+    report = build_report(visible_boxes(request.user), year, month)
+    if kind == "xlsx":
+        body, ctype = to_xlsx(report), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    else:
+        body, ctype = to_pdf(report), "application/pdf"
+    response = HttpResponse(body, content_type=ctype)
+    response["Content-Disposition"] = f'attachment; filename="{report.filename_stem}.{kind}"'
+    return response
+
+
+@login_required
+@roles.require(roles.can_view_reports)
+def report_xlsx(request):
+    return _report_download(request, "xlsx")
+
+
+@login_required
+@roles.require(roles.can_view_reports)
+def report_pdf(request):
+    return _report_download(request, "pdf")
+
+
 # --- CSV import --------------------------------------------------------------
 @login_required
 @roles.require(roles.can_import_csv)

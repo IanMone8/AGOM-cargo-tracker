@@ -16,28 +16,29 @@
     </div>
     <div class="shrink-0 text-right">
       <div class="text-xl font-extrabold">×{{ item.qty }}</div><div class="text-[0.7rem] text-ink-muted">{% if item.is_bag %}bag{% else %}{{ item.get_quantity_unit_display }}{% endif %}</div>
-      {% if item.is_bag %}
-        {% if editable %}
-          <div class="mt-1 flex justify-end gap-2">
-            <button class="text-xs font-semibold text-primary hover:underline" hx-get="{% url 'box_bag' item.box_id %}"
-                    hx-target="#bag-form-slot" aria-label="Edit golf bag" data-edit>edit</button>
-            {% if is_manager and not check %}<button class="text-xs text-ink-muted hover:text-danger-ink" hx-post="{% url 'item_delete' item.pk %}"
-                    hx-target="#bag-section" hx-swap="outerHTML"
-                    hx-confirm="Delete this golf bag? The box will have no bag recorded until you add one.">delete</button>{% endif %}
-          </div>
-        {% endif %}
-      {% elif editable %}
-        <div class="mt-1 flex justify-end gap-2">
-          <button class="text-xs font-semibold text-primary hover:underline" hx-get="{% url 'item_edit' item.pk %}"
-                  hx-target="#item-{{ item.pk }}" hx-swap="outerHTML" aria-label="Edit item" data-edit>edit</button>
-          <button class="text-xs font-semibold text-primary hover:underline" hx-post="{% url 'item_copy' item.pk %}"
-                  hx-target="#item-{{ item.pk }}" hx-swap="afterend" aria-label="Copy item">copy</button>
-          {% if not check %}<button class="text-xs text-ink-muted hover:text-danger-ink" hx-post="{% url 'item_delete' item.pk %}"
-                  hx-target="#item-{{ item.pk }}" hx-swap="outerHTML" hx-confirm="Delete this item from the Japan list?">delete</button>{% endif %}
-        </div>
-      {% endif %}
     </div>
   </div>
+  {# Edit = primary (green), Copy = neutral, Delete = danger (red, asks first) – full width under the item #}
+  {% if item.is_bag %}
+    {% if editable %}
+      <div class="item-actions mt-3 flex flex-wrap justify-end gap-2">
+        <button class="btn btn-primary btn-xs" hx-get="{% url 'box_bag' item.box_id %}"
+                hx-target="#bag-form-slot" aria-label="Edit golf bag" data-edit>Edit</button>
+        {% if is_manager and not check %}<button class="btn btn-danger btn-xs" hx-post="{% url 'item_delete' item.pk %}"
+                hx-target="#bag-section" hx-swap="outerHTML" data-delete
+                hx-confirm="Delete this golf bag? The box will have no bag recorded until you add one.">Delete</button>{% endif %}
+      </div>
+    {% endif %}
+  {% elif editable %}
+    <div class="item-actions mt-3 flex flex-wrap justify-end gap-2">
+      <button class="btn btn-primary btn-xs" hx-get="{% url 'item_edit' item.pk %}"
+              hx-target="#item-{{ item.pk }}" hx-swap="outerHTML" aria-label="Edit item" data-edit>Edit</button>
+      <button class="btn btn-ghost btn-xs" hx-post="{% url 'item_copy' item.pk %}"
+              hx-target="#item-{{ item.pk }}" hx-swap="afterend" aria-label="Copy item" data-copy>Copy</button>
+      {% if not check %}<button class="btn btn-danger btn-xs" hx-post="{% url 'item_delete' item.pk %}" data-delete
+              hx-target="#item-{{ item.pk }}" hx-swap="outerHTML" hx-confirm="Delete this item from the Japan list?">Delete</button>{% endif %}
+    </div>
+  {% endif %}
   {% if check %}
     <div class="mt-2 flex items-center justify-between gap-2 text-sm">
       <div><span class="{{ check.result|badge }}">{{ check.get_result_display }}</span>

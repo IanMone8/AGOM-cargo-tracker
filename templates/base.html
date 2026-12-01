@@ -43,8 +43,13 @@
       {% if can_use_customers %}
       <a href="{% url 'customer_list' %}" class="sidebar-link {% if 'customer_' in name %}active{% endif %}">{% include "tracker/_nav_icon.html" with file="customer.webp" fallback="contact" %} Customers</a>
       {% endif %}
-      {% if can_import_csv %}
+      {% if can_import_csv or can_view_reports %}
       <p class="px-3 pb-1 pt-5 text-[0.7rem] font-semibold uppercase tracking-[0.16em] text-primary-hover">Data</p>
+      {% endif %}
+      {% if can_view_reports %}
+      <a href="{% url 'reports' %}" class="sidebar-link {% if 'report' in name %}active{% endif %}">{% icon "report" %} Reports</a>
+      {% endif %}
+      {% if can_import_csv %}
       <a href="{% url 'csv_import' %}" class="sidebar-link {% if 'csv' in name %}active{% endif %}">{% icon "upload" %} CSV import</a>
       {% endif %}
       {% if user.is_staff %}

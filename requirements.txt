@@ -4,3 +4,6 @@ whitenoise>=6.7
 gunicorn>=22.0
 # Postgres driver (needed only when DATABASE_URL points to Postgres)
 psycopg[binary]>=3.2
+# Monthly cargo report (Excel / PDF) – pure Python, fine on PythonAnywhere free
+openpyxl>=3.1,<4
+reportlab>=4.2,<6

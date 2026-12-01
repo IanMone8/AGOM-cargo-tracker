@@ -37,6 +37,9 @@ urlpatterns = [
     path("requests/<int:pk>/payments/new/", views.order_payment_add, name="order_payment_add"),
     path("requests/<int:pk>/status/", views.request_status, name="request_status"),
     path("requests/<int:pk>/edit/", views.order_edit, name="order_edit"),
+    path("reports/", views.reports, name="reports"),
+    path("reports/cargo.xlsx", views.report_xlsx, name="report_xlsx"),
+    path("reports/cargo.pdf", views.report_pdf, name="report_pdf"),
     path("import/", views.csv_import, name="csv_import"),
     path("import/template.csv", views.csv_template, name="csv_template"),
 ]

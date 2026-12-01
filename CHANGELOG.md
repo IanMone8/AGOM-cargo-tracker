@@ -14,6 +14,12 @@
 - **Myanmar checker sees yen prices** on the box page, read-only: each item's price (and different-prices breakdown),
   the bag price, the cargo fee and Bag + Items + Cargo fee = Total. No yen inputs, no edit / delete.
 - **Item card:** a Condition field (New / Used).
+- **Item buttons in colour:** Edit = green (primary), Copy = neutral, Delete = red (danger, keeps its confirm step) on
+  every item card and the golf bag card, the same on phones (WCAG AA contrast).
+- **Monthly cargo report** (sidebar → Reports; Owner / Admin / Japan sender, not the Myanmar checker): pick a month
+  (default last month), boxes by their Box ID month in Japan time, **Download Excel** / **Download PDF**
+  (`AGOM-YYYY-MM-Cargo-Report.xlsx` / `.pdf`, A4 landscape): one row per item grouped by box with a Box total row,
+  grand totals and boxes per cargo. Yen only. New libraries: openpyxl and reportlab (`pip install -r requirements.txt`).
 - **Fix:** editing a saved amount ("25,000") no longer appends what you type to the old digits.
 
 ## v1.0.0 — 18 Oct 2026

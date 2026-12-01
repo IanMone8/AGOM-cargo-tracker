@@ -93,6 +93,12 @@ def can_import_csv(user):
     return can_edit_japan(user)
 
 
+def can_view_reports(user):
+    """Monthly cargo report (Excel / PDF): Owner / Admin and the Japan sender (yen only – no customers, no Kyat).
+    Not the Myanmar checker."""
+    return can_edit_japan(user)
+
+
 def can_use_requests(user):
     """Customer requests – Owner / Admin and the Myanmar checker (not the Japan sender)."""
     return is_manager(user) or can_check(user)
