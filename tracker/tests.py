@@ -4036,11 +4036,32 @@ class MonthlyCargoReportTests(BaseTest):
         dash = self.client.get(reverse("dashboard")).content.decode()
         self.assertIn('href="/reports/"', dash)
 
-    def test_myanmar_checker_gets_403(self):
+    def test_myanmar_checker_sees_shipped_boxes_only(self):
+        from openpyxl import load_workbook
         self.client.force_login(self.myanmar)
+        self.assertIn('href="/reports/"', self.client.get(reverse("dashboard")).content.decode())
+        page = self.client.get(reverse("reports"), {"year": 2026, "month": 11}).content.decode()
+        self.assertEqual(page.count("data-report-box"), 2)                               # not the Packed ones
+        self.assertIn("NOV26-GN-1", page)
+        self.assertNotIn("NOV26-KL-1", page)                                             # Packed: not shipped yet
+        self.assertNotIn("CSV import", page)                                             # still no CSV import
+        x = self.client.get(reverse("report_xlsx"), {"year": 2026, "month": 11})
+        self.assertEqual(x["Content-Disposition"], 'attachment; filename="AGOM-2026-11-Cargo-Report.xlsx"')
+        cells = " ".join(str(c.value) for row in load_workbook(io.BytesIO(x.content)).active.iter_rows() for c in row
+                         if c.value is not None)
+        self.assertIn("NOV26-GN-2", cells)
+        self.assertNotIn("NOV26-KL-1", cells)
+        for text in (page, cells):
+            self.assertNotIn("Ko Aung", text)
+            self.assertNotIn(" Ks", text)
+        p = self.client.get(reverse("report_pdf"), {"year": 2026, "month": 11})
+        self.assertEqual((p.status_code, p["Content-Type"]), (200, "application/pdf"))
+
+    def test_login_and_a_role_required(self):
+        from django.contrib.auth.models import User
+        self.client.force_login(User.objects.create_user("no-role-user", password="unused-x9"))
         for name in ("reports", "report_xlsx", "report_pdf"):
             with self.subTest(name=name):
                 self.assertEqual(self.client.get(reverse(name), {"year": 2026, "month": 11}).status_code, 403)
-        self.assertNotIn('href="/reports/"', self.client.get(reverse("dashboard")).content.decode())
         self.client.logout()
         self.assertEqual(self.client.get(reverse("report_pdf")).status_code, 302)          # login required

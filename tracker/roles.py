@@ -94,9 +94,9 @@ def can_import_csv(user):
 
 
 def can_view_reports(user):
-    """Monthly cargo report (Excel / PDF): Owner / Admin and the Japan sender (yen only – no customers, no Kyat).
-    Not the Myanmar checker."""
-    return can_edit_japan(user)
+    """Monthly cargo report (Excel / PDF): Owner / Admin, the Japan sender and the Myanmar checker – everyone who may
+    see yen. Yen only (no customers, no Kyat); the boxes are the ones the user can see (Myanmar: shipped onwards)."""
+    return can_see_yen(user)
 
 
 def can_use_requests(user):
