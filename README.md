@@ -89,7 +89,7 @@ You can still pick a status by hand on the *Edit* page. A manual choice override
 | `admin` | Superuser | Everything, including `/admin/`, users and the catalog |
 | `owner` | Group **Owner** (staff) | Everything in the app, plus tracker data in `/admin/` |
 | `japan` | Group **Japan Sender** | Add boxes, edit boxes (Japan side, status Packed / Shipped only), add / edit / copy / delete Japan items and CSV import – while the box is Packed. Reports (yen only). No customers |
-| `myanmar` | Group **Myanmar Checker** | Start Myanmar check, set the received date, receive checks, extra items, customers and their orders. Sees yen read-only; no Reports |
+| `myanmar` | Group **Myanmar Checker** | Start Myanmar check, set the received date, receive checks, extra items, customers and their orders. Sees yen read-only; Reports (shipped boxes) |
 
 Everyone can view the dashboard, shipments and cargo history. **CSV import** is for Owner, Admin and the Japan sender
 (the Japan sender only into new boxes or boxes still Packed; the "no golf bag" override is Owner / Admin only).
@@ -340,7 +340,8 @@ date checks use the site's `TIME_ZONE` (Asia/Yangon).
 **Item buttons (v1.1):** on the box page each item card and the golf bag card end with **Copy** (green, primary),
 **Edit** (default, neutral) and **Delete** (red, with the confirm step) – the same on phones.
 
-**Monthly cargo report (v1.1):** sidebar → **Reports** (Owner, Admin, Japan sender; the Myanmar checker gets 403).
+**Monthly cargo report (v1.1):** sidebar → **Reports** (Owner, Admin, Japan sender and Myanmar checker; the Myanmar checker's report has only
+boxes that are shipped or later, like the rest of their pages).
 Pick a month and year (default: this month, Japan time). Boxes are included by their Box ID month in Japan time (`NOV26-…`; older
 IDs like GN-3 by the day they were created, Japan time). **Download Excel** / **Download PDF** give
 `AGOM-YYYY-MM-Cargo-Report.xlsx` / `.pdf` (A4 landscape): title and made date, then one row per item, bag first, grouped

@@ -1,6 +1,10 @@
 # Changelog
 
-## v1.1.0 — unreleased (branch `v1.1`, in testing)
+## Unreleased
+
+- **Reports for the Myanmar checker** too (yen only, only the boxes they can see: shipped onwards).
+
+## v1.1.0 — 4 Dec 2026
 
 - **Japan sender edits only while Packed:** "edit" on every item card (the same card as Add item: brand, model, club
   option, flex, qty, condition, price / different prices, note – inline, Save / Cancel, totals update) and on the golf
@@ -16,7 +20,7 @@
 - **Item card:** a Condition field (New / Used).
 - **Item buttons in colour:** Copy = green (primary), Edit = default (neutral), Delete = red (danger, keeps its confirm step) on
   every item card and the golf bag card, the same on phones (WCAG AA contrast).
-- **Monthly cargo report** (sidebar → Reports; Owner / Admin / Japan sender, not the Myanmar checker): pick a month
+- **Monthly cargo report** (sidebar → Reports; Owner / Admin / Japan sender): pick a month
   (default this month), boxes by their Box ID month in Japan time, **Download Excel** / **Download PDF**
   (`AGOM-YYYY-MM-Cargo-Report.xlsx` / `.pdf`, A4 landscape): one row per item grouped by box with a Box total row,
   grand totals and boxes per cargo. Yen only. New libraries: openpyxl and reportlab (`pip install -r requirements.txt`).
